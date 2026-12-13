@@ -72,10 +72,11 @@ include CMakeFiles/password_policy_checker.dir/flags.make
 password_policy_checker_autogen/3YJK5W5UP7/qrc_resources.cpp: /home/nat/kursovaya/resources/resources.qrc
 password_policy_checker_autogen/3YJK5W5UP7/qrc_resources.cpp: CMakeFiles/password_policy_checker_autogen.dir/AutoRcc_resources_3YJK5W5UP7_Info.json
 password_policy_checker_autogen/3YJK5W5UP7/qrc_resources.cpp: /home/nat/kursovaya/resources/style.qss
+password_policy_checker_autogen/3YJK5W5UP7/qrc_resources.cpp: /home/nat/kursovaya/resources/app-icon.png
 password_policy_checker_autogen/3YJK5W5UP7/qrc_resources.cpp: /home/nat/kursovaya/resources/check.svg
 password_policy_checker_autogen/3YJK5W5UP7/qrc_resources.cpp: /usr/lib/qt6/libexec/rcc
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --blue --bold --progress-dir=/home/nat/kursovaya/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_1) "Automatic RCC for resources/resources.qrc"
-	/usr/bin/cmake -E cmake_autorcc /home/nat/kursovaya/build/CMakeFiles/password_policy_checker_autogen.dir/AutoRcc_resources_3YJK5W5UP7_Info.json 
+	/usr/bin/cmake -E cmake_autorcc /home/nat/kursovaya/build/CMakeFiles/password_policy_checker_autogen.dir/AutoRcc_resources_3YJK5W5UP7_Info.json Release
 
 CMakeFiles/password_policy_checker.dir/src/main.cpp.o: CMakeFiles/password_policy_checker.dir/flags.make
 CMakeFiles/password_policy_checker.dir/src/main.cpp.o: /home/nat/kursovaya/src/main.cpp

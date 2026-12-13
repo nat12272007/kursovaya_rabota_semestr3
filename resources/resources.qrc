@@ -2,5 +2,6 @@
   <qresource prefix="/">
     <file alias="style.qss">style.qss</file>
     <file alias="icons/check.svg">check.svg</file>
+    <file alias="icons/app-icon.png">app-icon.png</file>
   </qresource>
 </RCC>

@@ -16,15 +16,15 @@ struct AccountInfo {
 };
 
 struct Record {
-    QString key;          // Внутренний UUID записи; не показывается в таблице.
-    QString label;        // Логин или метка проверки.
+    QString key;
+    QString label;
     QString policyName;
     QJsonObject policyParams;
     int length = 0;
-    int classMask = 0;    // 1 — строчные, 2 — прописные, 4 — цифры, 8 — спецсимволы.
+    int classMask = 0;
     double entropyBits = 0.0;
-    int score = 1;        // Оценка от 1 до 100.
+    int score = 1;
     bool compliant = false;
-    QStringList advice;   // Советы по улучшению; не содержит проверяемый пароль.
+    QStringList advice;
     QDateTime checkedAt;
 };

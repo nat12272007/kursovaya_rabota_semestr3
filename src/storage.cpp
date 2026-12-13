@@ -565,8 +565,6 @@ void Storage::removeRecordsByPolicy(const QString &policyName)
 
     QStringList historyFilesToRewrite;
 
-    // Сначала проверяем все текущие истории. Если файл повреждён,
-    // операция остановится до начала очистки.
     for (const QString &fileName : historyFileNames) {
         const QString path = dataDirectory.filePath(fileName);
 
@@ -574,8 +572,6 @@ void Storage::removeRecordsByPolicy(const QString &policyName)
             historyFilesToRewrite.append(path);
     }
 
-    // Находим резервные копии с записями удаляемой политики.
-    // Все найденные файлы будут проверены до начала переписывания.
     const QString backupsDirectory =
         dataDirectory.filePath("backups");
     const QFileInfoList backupEntries =
@@ -596,8 +592,6 @@ void Storage::removeRecordsByPolicy(const QString &policyName)
             backupFilesToRewrite.append(entry.absoluteFilePath());
     }
 
-    // Удаляем соответствующие записи и из текущих историй, и из копий.
-    // Переписывание каждого отдельного файла выполняется через QSaveFile.
     for (const QString &path : historyFilesToRewrite)
         removePolicyFromFile(path, targetName);
 

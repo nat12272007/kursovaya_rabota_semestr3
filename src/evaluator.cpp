@@ -92,7 +92,6 @@ Record Evaluator::evaluate(const QString &password,
         : result.length *
               qLn(static_cast<double>(characterPool)) / qLn(2.0);
 
-    // Сохраняем используемую приложением оценку в диапазоне 1–100.
     result.score = qBound(
         1,
         qRound(result.entropyBits * 1.25),

@@ -9,6 +9,7 @@
 	"INPUTS" : 
 	[
 		"/home/nat/kursovaya/resources/style.qss",
+		"/home/nat/kursovaya/resources/app-icon.png",
 		"/home/nat/kursovaya/resources/check.svg"
 	],
 	"LOCK_FILE" : "/home/nat/kursovaya/build/CMakeFiles/password_policy_checker_autogen.dir/AutoRcc_resources_3YJK5W5UP7_Lock.lock",

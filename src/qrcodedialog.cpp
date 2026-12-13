@@ -177,8 +177,6 @@ void PolicyManager::load()
 
     const QString signaturePath = m_customPoliciesPath + ".sig";
 
-    // Для новой установки создаём пустой файл пользовательских политик
-    // и соответствующую ему контрольную сумму.
     if (!QFile::exists(m_customPoliciesPath)) {
         saveCustomPolicies();
         return;
@@ -228,14 +226,9 @@ void PolicyManager::load()
         m_integrityFailureDetected = true;
         m_policies = baseEntries;
 
-        // SHA-256 рядом с JSON обнаруживает изменение файла, если файл
-        // подписи остаётся доверенным. Сам по себе он не защищает от
-        // злоумышленника, который может изменить оба файла.
         try {
             saveCustomPolicies();
-        } catch (...) {
-            // В этой сессии продолжаем работу только с базовыми политиками.
-        }
+        } catch (...) {}
 
         return;
     }

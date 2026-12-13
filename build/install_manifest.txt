@@ -1,0 +1,5 @@
+/home/nat/.local/bin/password_policy_checker
+/home/nat/.local/bin/config/selection.json
+/home/nat/.local/bin/config/policies.json
+/home/nat/.local/share/icons/hicolor/512x512/apps/password-policy-checker.png
+/home/nat/.local/share/applications/password-policy-checker.desktop

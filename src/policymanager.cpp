@@ -47,7 +47,7 @@ QByteArray readFile(const QString &path, const char *errorMessage)
     return file.readAll();
 }
 
-} // namespace
+}
 
 PolicyManager::PolicyManager(QString basePoliciesPath,
                              QString customPoliciesPath)
@@ -133,7 +133,6 @@ void PolicyManager::load()
     const QString signaturePath =
         signaturePathFor(m_customPoliciesPath);
 
-    // Подпись есть, а файла политик нет: обнаружено удаление файла.
     if (!QFile::exists(m_customPoliciesPath)) {
         if (QFile::exists(signaturePath))
             m_integrityFailureDetected = true;
@@ -159,16 +158,12 @@ void PolicyManager::load()
     try {
         custom = parsePolicies(customData);
     } catch (...) {
-        // Некорректный JSON не загружаем; пользователь сможет увидеть
-        // предупреждение, а приложение продолжит работу с базовыми правилами.
         m_integrityFailureDetected = true;
         m_policies = loaded;
         return;
     }
 
     if (!QFile::exists(signaturePath)) {
-        // При первом запуске новой версии контрольного файла ещё нет.
-        // Создаём его только для корректного JSON.
         try {
             writeAtomically(
                 signaturePath,
@@ -276,18 +271,13 @@ void PolicyManager::saveCustomPolicies() const
             signaturePathFor(m_customPoliciesPath),
             signature);
     } catch (...) {
-        // Если не удалось записать новую контрольную сумму,
-        // стараемся вернуть прежний JSON-файл.
         try {
             if (hadPreviousFile) {
                 writeAtomically(m_customPoliciesPath, previousData);
             } else {
                 QFile::remove(m_customPoliciesPath);
             }
-        } catch (...) {
-            // При невозможности отката следующий запуск обнаружит
-            // несовпадение JSON и контрольной суммы.
-        }
+        } catch (...) {}
 
         throw;
     }

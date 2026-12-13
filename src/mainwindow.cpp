@@ -315,7 +315,7 @@ void updatePolicyCardSelection(QListWidget *list)
     }
 }
 
-} // namespace
+}
 
 MainWindow::MainWindow()
     : m_dataDirectory(
@@ -1086,7 +1086,6 @@ void MainWindow::buildMainPage()
     rootLayout->addWidget(sidebar);
     rootLayout->addWidget(m_pages, 1);
 
-    // Страница проверки пароля.
     auto *checkPage = new QWidget;
     auto *checkLayout = new QVBoxLayout(checkPage);
     checkLayout->setContentsMargins(24, 24, 24, 24);
@@ -1240,7 +1239,6 @@ void MainWindow::buildMainPage()
         }
     });
 
-    // Страница истории проверок.
     auto *historyPage = new QWidget;
     auto *historyLayout = new QVBoxLayout(historyPage);
     historyLayout->setContentsMargins(24, 24, 24, 24);
@@ -1443,7 +1441,6 @@ void MainWindow::buildMainPage()
         }
     });
 
-    // Страница экспорта и резервного копирования.
     auto *exportPage = new QWidget;
     auto *exportLayout = new QVBoxLayout(exportPage);
     exportLayout->setContentsMargins(24, 24, 24, 24);
@@ -1597,7 +1594,6 @@ void MainWindow::buildMainPage()
         }
     });
 
-    // Страница управления политиками.
     auto *policyPage = new QWidget;
     auto *policyLayout = new QVBoxLayout(policyPage);
     policyLayout->setContentsMargins(24, 24, 24, 24);
