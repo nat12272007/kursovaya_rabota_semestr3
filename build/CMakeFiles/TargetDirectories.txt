@@ -1,0 +1,3 @@
+/home/nat/kursovaya/build/CMakeFiles/password_policy_checker.dir
+/home/nat/kursovaya/build/CMakeFiles/edit_cache.dir
+/home/nat/kursovaya/build/CMakeFiles/rebuild_cache.dir
