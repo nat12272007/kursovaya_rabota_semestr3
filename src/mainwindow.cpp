@@ -5,6 +5,7 @@
 #include "exporter.h"
 #include "formatters.h"
 
+#include <QAbstractButton>
 #include <QAbstractItemView>
 #include <QAbstractSpinBox>
 #include <QApplication>
@@ -14,7 +15,6 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDialog>
-#include <QDialogButtonBox>
 #include <QDir>
 #include <QDoubleSpinBox>
 #include <QFile>
@@ -23,18 +23,21 @@
 #include <QFont>
 #include <QFormLayout>
 #include <QFrame>
+#include <QGroupBox>
 #include <QHeaderView>
 #include <QHBoxLayout>
-#include <QJsonArray>
-#include <QJsonDocument>
+#include <QIcon>
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QListWidgetItem>
 #include <QMessageBox>
+#include <QPainter>
+#include <QPen>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QSizePolicy>
 #include <QSpinBox>
 #include <QStandardPaths>
 #include <QStackedWidget>
@@ -50,13 +53,109 @@
 #include <stdexcept>
 
 namespace {
+
+void setButtonVariant(QPushButton *button, const QString &variant)
+{
+    if (!button)
+        return;
+
+    button->setProperty("variant", variant);
+    button->style()->unpolish(button);
+    button->style()->polish(button);
+    button->update();
+}
+
+QPixmap makeMessageIcon(QMessageBox::Icon icon)
+{
+    QPixmap pixmap(42, 42);
+    pixmap.fill(Qt::transparent);
+
+    QColor color("#7e9fc8");
+    QString symbol = "i";
+
+    switch (icon) {
+    case QMessageBox::Warning:
+        color = QColor("#d39b42");
+        symbol = "!";
+        break;
+    case QMessageBox::Critical:
+        color = QColor("#d47f7f");
+        symbol = "×";
+        break;
+    case QMessageBox::Question:
+        color = QColor("#7e9fc8");
+        symbol = "?";
+        break;
+    case QMessageBox::Information:
+    case QMessageBox::NoIcon:
+        color = QColor("#7e9fc8");
+        symbol = "i";
+        break;
+    }
+
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+
+    QPen pen(color);
+    pen.setWidthF(2.0);
+    painter.setPen(pen);
+    painter.setBrush(Qt::NoBrush);
+    painter.drawEllipse(QRectF(3, 3, 36, 36));
+
+    painter.setFont(QFont("Open Sans", 20, QFont::DemiBold));
+    painter.setPen(color);
+    painter.drawText(QRectF(3, 2, 36, 37), Qt::AlignCenter, symbol);
+
+    return pixmap;
+}
+
+void styleMessageBox(QMessageBox &box)
+{
+    if (box.icon() != QMessageBox::NoIcon)
+        box.setIconPixmap(makeMessageIcon(box.icon()));
+
+    for (QAbstractButton *abstractButton : box.buttons()) {
+        auto *button = qobject_cast<QPushButton *>(abstractButton);
+        if (!button)
+            continue;
+
+        switch (box.buttonRole(abstractButton)) {
+        case QMessageBox::AcceptRole:
+        case QMessageBox::YesRole:
+        case QMessageBox::ApplyRole:
+            setButtonVariant(button, "primary");
+            break;
+
+        case QMessageBox::DestructiveRole:
+            setButtonVariant(button, "danger");
+            break;
+
+        default:
+            setButtonVariant(button, "secondary");
+            break;
+        }
+    }
+}
+
+void showStyledMessage(QWidget *parent,
+                       const QString &title,
+                       const QString &text,
+                       QMessageBox::Icon icon)
+{
+    QMessageBox box(icon, title, text, QMessageBox::Ok, parent);
+    styleMessageBox(box);
+    box.exec();
+}
+
 void showFailure(QWidget *parent, const QString &operation)
 {
-    QMessageBox::warning(
+    showStyledMessage(
         parent,
         "Операция не выполнена",
-        QString("Не удалось выполнить: %1. Проверьте введённые данные и доступность файлов.")
-            .arg(operation));
+        QString("Не удалось выполнить: %1. "
+                "Проверьте введённые данные и доступность файлов.")
+            .arg(operation),
+        QMessageBox::Warning);
 }
 
 bool pathIsInside(const QString &path, const QString &allowedRoot)
@@ -71,6 +170,7 @@ bool pathIsInside(const QString &path, const QString &allowedRoot)
     if (target.isEmpty()) {
         const QString parentDirectory =
             targetInfo.absoluteDir().canonicalPath();
+
         if (parentDirectory.isEmpty())
             return false;
 
@@ -84,9 +184,61 @@ bool pathIsInside(const QString &path, const QString &allowedRoot)
     return target.startsWith(prefix);
 }
 
+QIcon makeSearchIcon()
+{
+    QPixmap pixmap(18, 18);
+    pixmap.fill(Qt::transparent);
+
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(QPen(QColor("#718096"), 1.7));
+    painter.drawEllipse(QRectF(2.5, 2.5, 9, 9));
+    painter.drawLine(QPointF(10, 10), QPointF(15, 15));
+
+    return QIcon(pixmap);
+}
+
+void addSearchIcon(QLineEdit *edit)
+{
+    if (edit)
+        edit->addAction(makeSearchIcon(), QLineEdit::LeadingPosition);
+}
+
+QWidget *makeDropdownControl(QComboBox *combo,
+                             QWidget *parent,
+                             const QString &accessibleName)
+{
+    auto *container = new QWidget(parent);
+    auto *layout = new QHBoxLayout(container);
+
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+
+    combo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+
+    auto *arrowButton = new QPushButton("▾", container);
+    arrowButton->setObjectName("DropdownButton");
+    arrowButton->setFixedSize(38, 38);
+    arrowButton->setToolTip(accessibleName);
+    arrowButton->setAccessibleName(accessibleName);
+    setButtonVariant(arrowButton, "dropdown");
+
+    layout->addWidget(combo, 1);
+    layout->addWidget(arrowButton);
+
+    QObject::connect(
+        arrowButton,
+        &QPushButton::clicked,
+        combo,
+        &QComboBox::showPopup);
+
+    return container;
+}
+
 QTableWidget *makeHistoryTable(QWidget *parent)
 {
     auto *table = new QTableWidget(parent);
+
     table->setColumnCount(8);
     table->setHorizontalHeaderLabels({
         "№",
@@ -98,11 +250,16 @@ QTableWidget *makeHistoryTable(QWidget *parent)
         "Энтропия",
         "Оценка и сложность"
     });
+
     table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    table->verticalHeader()->setVisible(false);
+    table->verticalHeader()->setDefaultSectionSize(38);
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
     table->setSelectionMode(QAbstractItemView::SingleSelection);
     table->setAlternatingRowColors(true);
+    table->setShowGrid(false);
+
     return table;
 }
 
@@ -113,6 +270,7 @@ void fillHistoryTable(QTableWidget *table,
 
     for (int row = 0; row < records.size(); ++row) {
         const Record &record = records.at(row);
+
         const QStringList values = {
             QString::number(row + 1),
             record.label,
@@ -127,14 +285,37 @@ void fillHistoryTable(QTableWidget *table,
         };
 
         for (int column = 0; column < values.size(); ++column) {
-            table->setItem(row, column,
-                           new QTableWidgetItem(values.at(column)));
+            table->setItem(
+                row,
+                column,
+                new QTableWidgetItem(values.at(column)));
         }
 
         table->item(row, 0)->setData(Qt::UserRole, record.key);
     }
 }
+
+void updatePolicyCardSelection(QListWidget *list)
+{
+    if (!list)
+        return;
+
+    for (int index = 0; index < list->count(); ++index) {
+        QListWidgetItem *item = list->item(index);
+        QWidget *widget = list->itemWidget(item);
+
+        if (!widget)
+            continue;
+
+        const bool active = item == list->currentItem();
+        widget->setProperty("active", active);
+        widget->style()->unpolish(widget);
+        widget->style()->polish(widget);
+        widget->update();
+    }
 }
+
+} // namespace
 
 MainWindow::MainWindow()
     : m_dataDirectory(
@@ -149,8 +330,9 @@ MainWindow::MainWindow()
 {
     setWindowTitle(AppInfo::appDisplayName());
     resize(1120, 740);
+    setMinimumSize(820, 600);
 
-    QApplication::setFont(QFont("DejaVu Sans", 10));
+    QApplication::setFont(QFont("Open Sans", 10));
 
     QFile style(":/style.qss");
     if (style.open(QIODevice::ReadOnly))
@@ -165,18 +347,21 @@ MainWindow::MainWindow()
         showAuthChoice();
 
         if (m_policyManager.integrityFailureDetected()) {
-            QMessageBox::warning(
+            showStyledMessage(
                 this,
                 "Нарушена целостность файла политик",
                 "Обнаружено несанкционированное изменение файла политик. "
                 "Загружены стандартные настройки. "
-                "Пожалуйста, обратитесь к администратору.");
+                "Пожалуйста, обратитесь к администратору.",
+                QMessageBox::Warning);
         }
     } catch (...) {
-        QMessageBox::critical(
+        showStyledMessage(
             this,
             "Ошибка",
-            "Не удалось подготовить файлы приложения.");
+            "Не удалось подготовить файлы приложения.",
+            QMessageBox::Critical);
+
         QTimer::singleShot(0, qApp, &QApplication::quit);
     }
 }
@@ -206,28 +391,52 @@ void MainWindow::showAuthChoice()
     m_deletePolicyButton = nullptr;
 
     auto *page = new QWidget;
-    auto *layout = new QVBoxLayout(page);
-    layout->setContentsMargins(90, 70, 90, 70);
-    layout->setSpacing(16);
+    auto *outerLayout = new QVBoxLayout(page);
+    outerLayout->setContentsMargins(24, 24, 24, 24);
+    outerLayout->addStretch();
+
+    auto *content = new QWidget(page);
+    content->setMinimumWidth(600);
+    content->setMaximumWidth(680);
+
+    auto *layout = new QVBoxLayout(content);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(14);
 
     auto *title = new QLabel(AppInfo::appDisplayName());
     title->setObjectName("Title");
+    title->setAlignment(Qt::AlignCenter);
+    title->setWordWrap(true);
 
     auto *description = new QLabel(
         "Выберите, хотите ли вы войти в существующую учётную запись "
         "или создать новую.");
     description->setWordWrap(true);
+    description->setAlignment(Qt::AlignCenter);
 
     auto *loginButton = new QPushButton("Войти");
     auto *registerButton = new QPushButton("Создать учётную запись");
     auto *exitButton = new QPushButton("Выйти из программы");
 
+    for (QPushButton *button : {
+             loginButton, registerButton, exitButton
+         }) {
+        button->setFixedSize(340, 44);
+    }
+
+    setButtonVariant(loginButton, "primary");
+    setButtonVariant(registerButton, "secondary");
+    setButtonVariant(exitButton, "secondary");
+
     layout->addWidget(title);
     layout->addWidget(description);
-    layout->addWidget(loginButton);
-    layout->addWidget(registerButton);
-    layout->addWidget(exitButton);
-    layout->addStretch();
+    layout->addSpacing(10);
+    layout->addWidget(loginButton, 0, Qt::AlignHCenter);
+    layout->addWidget(registerButton, 0, Qt::AlignHCenter);
+    layout->addWidget(exitButton, 0, Qt::AlignHCenter);
+
+    outerLayout->addWidget(content, 0, Qt::AlignHCenter);
+    outerLayout->addStretch();
 
     connect(loginButton, &QPushButton::clicked,
             this, &MainWindow::showLoginDialog);
@@ -249,13 +458,25 @@ void MainWindow::showLoginDialog()
 {
     QDialog dialog(this);
     dialog.setWindowTitle("Вход");
+    dialog.setMinimumWidth(420);
 
-    auto *form = new QFormLayout(&dialog);
+    auto *dialogLayout = new QVBoxLayout(&dialog);
+    dialogLayout->setContentsMargins(24, 24, 24, 20);
+    dialogLayout->setSpacing(14);
+
+    auto *form = new QFormLayout;
+    form->setHorizontalSpacing(12);
+    form->setVerticalSpacing(12);
+    form->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    form->setFormAlignment(Qt::AlignLeft | Qt::AlignTop);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+
     auto *login = new QLineEdit;
     auto *password = new QLineEdit;
 
     login->setMaxLength(64);
     login->setPlaceholderText("Логин");
+
     password->setMaxLength(256);
     password->setEchoMode(QLineEdit::Password);
     password->setPlaceholderText("Пароль");
@@ -263,12 +484,20 @@ void MainWindow::showLoginDialog()
     form->addRow("Логин:", login);
     form->addRow("Пароль:", password);
 
-    auto *buttons = new QDialogButtonBox(&dialog);
-    QPushButton *submit =
-        buttons->addButton("Войти", QDialogButtonBox::AcceptRole);
-    QPushButton *cancel =
-        buttons->addButton("Отмена", QDialogButtonBox::RejectRole);
-    form->addRow(buttons);
+    auto *buttonsLayout = new QHBoxLayout;
+    buttonsLayout->addStretch();
+
+    auto *cancel = new QPushButton("Отмена");
+    auto *submit = new QPushButton("Войти");
+
+    setButtonVariant(cancel, "secondary");
+    setButtonVariant(submit, "primary");
+
+    buttonsLayout->addWidget(cancel);
+    buttonsLayout->addWidget(submit);
+
+    dialogLayout->addLayout(form);
+    dialogLayout->addLayout(buttonsLayout);
 
     connect(cancel, &QPushButton::clicked,
             &dialog, &QDialog::reject);
@@ -281,8 +510,11 @@ void MainWindow::showLoginDialog()
 
         if (enteredLogin.isEmpty()) {
             enteredPassword.fill(QChar(0));
-            QMessageBox::warning(
-                &dialog, "Проверьте ввод", "Введите логин.");
+            showStyledMessage(
+                &dialog,
+                "Проверьте ввод",
+                "Введите логин.",
+                QMessageBox::Warning);
             return;
         }
 
@@ -292,31 +524,40 @@ void MainWindow::showLoginDialog()
 
                 QMessageBox question(&dialog);
                 question.setWindowTitle("Учётная запись не найдена");
+                question.setIcon(QMessageBox::Question);
                 question.setText(
                     "Учётная запись с таким логином не найдена. "
                     "Создать новую?");
 
                 QPushButton *createButton =
-                    question.addButton(
-                        "Создать учётную запись",
-                        QMessageBox::AcceptRole);
+                    qobject_cast<QPushButton *>(
+                        question.addButton(
+                            "Создать учётную запись",
+                            QMessageBox::AcceptRole));
+
                 question.addButton("Отмена", QMessageBox::RejectRole);
+                styleMessageBox(question);
                 question.exec();
 
                 if (question.clickedButton() == createButton) {
                     dialog.reject();
                     showRegistrationDialog(enteredLogin);
                 }
+
                 return;
             }
 
             const std::optional<AccountInfo> account =
                 m_auth.authenticate(enteredLogin, enteredPassword);
+
             enteredPassword.fill(QChar(0));
 
             if (!account) {
-                QMessageBox::warning(
-                    &dialog, "Вход не выполнен", "Неверный пароль.");
+                showStyledMessage(
+                    &dialog,
+                    "Вход не выполнен",
+                    "Неверный пароль.",
+                    QMessageBox::Warning);
                 return;
             }
 
@@ -335,21 +576,29 @@ void MainWindow::showRegistrationDialog(const QString &prefilledLogin)
 {
     QDialog dialog(this);
     dialog.setWindowTitle("Создание учётной записи");
+    dialog.setMinimumWidth(500);
 
-    auto *form = new QFormLayout(&dialog);
+    auto *dialogLayout = new QVBoxLayout(&dialog);
+    dialogLayout->setContentsMargins(24, 24, 24, 20);
+    dialogLayout->setSpacing(14);
+
+    auto *form = new QFormLayout;
+    form->setHorizontalSpacing(12);
+    form->setVerticalSpacing(12);
+    form->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    form->setFormAlignment(Qt::AlignLeft | Qt::AlignTop);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+
     auto *login = new QLineEdit(prefilledLogin);
     auto *password = new QLineEdit;
     auto *repeatPassword = new QLineEdit;
 
     login->setMaxLength(64);
-    login->setPlaceholderText("Не более 64 символов");
+    login->setPlaceholderText("Логин (до 64 симв.)");
 
     password->setMaxLength(Auth::MaxPasswordLength);
     password->setEchoMode(QLineEdit::Password);
-    password->setPlaceholderText(
-        QString("От %1 до %2 символов")
-            .arg(Auth::MinPasswordLength)
-            .arg(Auth::MaxPasswordLength));
+    password->setPlaceholderText("Пароль (от 8 до 256 симв.)");
 
     repeatPassword->setMaxLength(Auth::MaxPasswordLength);
     repeatPassword->setEchoMode(QLineEdit::Password);
@@ -359,12 +608,20 @@ void MainWindow::showRegistrationDialog(const QString &prefilledLogin)
     form->addRow("Пароль:", password);
     form->addRow("Повторите пароль:", repeatPassword);
 
-    auto *buttons = new QDialogButtonBox(&dialog);
-    QPushButton *createButton =
-        buttons->addButton("Создать", QDialogButtonBox::AcceptRole);
-    QPushButton *cancelButton =
-        buttons->addButton("Отмена", QDialogButtonBox::RejectRole);
-    form->addRow(buttons);
+    auto *buttonsLayout = new QHBoxLayout;
+    buttonsLayout->addStretch();
+
+    auto *cancelButton = new QPushButton("Отмена");
+    auto *createButton = new QPushButton("Создать");
+
+    setButtonVariant(cancelButton, "secondary");
+    setButtonVariant(createButton, "primary");
+
+    buttonsLayout->addWidget(cancelButton);
+    buttonsLayout->addWidget(createButton);
+
+    dialogLayout->addLayout(form);
+    dialogLayout->addLayout(buttonsLayout);
 
     connect(cancelButton, &QPushButton::clicked,
             &dialog, &QDialog::reject);
@@ -382,8 +639,11 @@ void MainWindow::showRegistrationDialog(const QString &prefilledLogin)
             enteredPassword.fill(QChar(0));
             repeated.fill(QChar(0));
 
-            QMessageBox::warning(
-                &dialog, "Проверьте ввод", "Введите логин.");
+            showStyledMessage(
+                &dialog,
+                "Проверьте ввод",
+                "Введите логин.",
+                QMessageBox::Warning);
             return;
         }
 
@@ -391,11 +651,12 @@ void MainWindow::showRegistrationDialog(const QString &prefilledLogin)
             enteredPassword.fill(QChar(0));
             repeated.fill(QChar(0));
 
-            QMessageBox::warning(
+            showStyledMessage(
                 &dialog,
                 "Проверьте пароль",
                 QString("Пароль должен содержать не менее %1 символов.")
-                    .arg(Auth::MinPasswordLength));
+                    .arg(Auth::MinPasswordLength),
+                QMessageBox::Warning);
             return;
         }
 
@@ -403,8 +664,11 @@ void MainWindow::showRegistrationDialog(const QString &prefilledLogin)
             enteredPassword.fill(QChar(0));
             repeated.fill(QChar(0));
 
-            QMessageBox::warning(
-                &dialog, "Проверьте ввод", "Пароли не совпадают.");
+            showStyledMessage(
+                &dialog,
+                "Проверьте ввод",
+                "Пароли не совпадают.",
+                QMessageBox::Warning);
             return;
         }
 
@@ -420,10 +684,11 @@ void MainWindow::showRegistrationDialog(const QString &prefilledLogin)
         } catch (const std::exception &error) {
             enteredPassword.fill(QChar(0));
 
-            QMessageBox::warning(
+            showStyledMessage(
                 &dialog,
                 "Регистрация не выполнена",
-                QString::fromUtf8(error.what()));
+                QString::fromUtf8(error.what()),
+                QMessageBox::Warning);
         } catch (...) {
             enteredPassword.fill(QChar(0));
             showFailure(&dialog, "создание учётной записи");
@@ -455,6 +720,7 @@ bool MainWindow::exportPathAllowed(const QString &path) const
 bool MainWindow::backupDirectoryAllowed() const
 {
     const QString backupsDirectory = m_dataDirectory + "/backups";
+
     if (!QDir().mkpath(backupsDirectory))
         return false;
 
@@ -479,6 +745,7 @@ void MainWindow::refreshPolicyControls(const QString &preferredName)
             m_policyCombo->addItem(entry.policy.name, entry.policy.name);
 
         int selectedIndex = m_policyCombo->findData(currentName);
+
         if (selectedIndex < 0 && m_policyCombo->count() > 0)
             selectedIndex = 0;
 
@@ -487,6 +754,7 @@ void MainWindow::refreshPolicyControls(const QString &preferredName)
 
         const auto selected =
             m_policyManager.find(m_policyCombo->currentData().toString());
+
         if (selected)
             m_policy = selected->policy;
     }
@@ -495,17 +763,68 @@ void MainWindow::refreshPolicyControls(const QString &preferredName)
         m_policyList->clear();
 
         for (const PolicyEntry &entry : policies) {
-            auto *item = new QListWidgetItem(
-                entry.policy.name +
-                (entry.custom ? " — пользовательская" : " — базовая"));
+            const int minLength =
+                entry.policy.rules.value("minLength").toInt(12);
 
+            QStringList requirements;
+
+            if (entry.policy.rules.value("requireUpper").toBool())
+                requirements << "прописные";
+            if (entry.policy.rules.value("requireLower").toBool())
+                requirements << "строчные";
+            if (entry.policy.rules.value("requireDigit").toBool())
+                requirements << "цифры";
+            if (entry.policy.rules.value("requireSpecial").toBool())
+                requirements << "спецсимволы";
+
+            const QString typeText =
+                entry.custom
+                    ? "Пользовательская политика"
+                    : "Базовая политика";
+
+            const QString requirementsText =
+                requirements.isEmpty()
+                    ? "без дополнительных требований"
+                    : requirements.join(", ");
+
+            const QString details =
+                QString("%1 · минимум %2 символов · %3")
+                    .arg(typeText)
+                    .arg(minLength)
+                    .arg(requirementsText);
+
+            auto *item = new QListWidgetItem;
             item->setData(Qt::UserRole, entry.policy.name);
             item->setData(Qt::UserRole + 1, entry.custom);
+            item->setSizeHint(QSize(0, 68));
             m_policyList->addItem(item);
+
+            auto *card = new QFrame;
+            card->setObjectName("PolicyCard");
+            card->setProperty("active", false);
+
+            auto *cardLayout = new QVBoxLayout(card);
+            cardLayout->setContentsMargins(12, 8, 12, 8);
+            cardLayout->setSpacing(2);
+
+            auto *nameLabel = new QLabel(entry.policy.name);
+            nameLabel->setObjectName("PolicyCardName");
+            nameLabel->setFont(QFont("Open Sans", 10, QFont::DemiBold));
+
+            auto *detailsLabel = new QLabel(details);
+            detailsLabel->setObjectName("PolicyCardDetails");
+            detailsLabel->setWordWrap(true);
+
+            cardLayout->addWidget(nameLabel);
+            cardLayout->addWidget(detailsLabel);
+
+            m_policyList->setItemWidget(item, card);
         }
 
         if (m_policyList->count() > 0)
             m_policyList->setCurrentRow(0);
+
+        updatePolicyCardSelection(m_policyList);
     }
 }
 
@@ -513,8 +832,18 @@ bool MainWindow::showCreatePolicyDialog()
 {
     QDialog dialog(this);
     dialog.setWindowTitle("Создание политики");
+    dialog.setMinimumWidth(520);
 
-    auto *form = new QFormLayout(&dialog);
+    auto *dialogLayout = new QVBoxLayout(&dialog);
+    dialogLayout->setContentsMargins(24, 24, 24, 20);
+    dialogLayout->setSpacing(14);
+
+    auto *form = new QFormLayout;
+    form->setHorizontalSpacing(12);
+    form->setVerticalSpacing(12);
+    form->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    form->setFormAlignment(Qt::AlignLeft | Qt::AlignTop);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 
     auto *nameInput = new QLineEdit;
     nameInput->setMaxLength(64);
@@ -535,6 +864,15 @@ bool MainWindow::showCreatePolicyDialog()
     requireDigit->setChecked(true);
     requireSpecial->setChecked(true);
 
+    auto *rulesGroup = new QGroupBox("Требования к символам");
+    auto *rulesLayout = new QVBoxLayout(rulesGroup);
+    rulesLayout->setContentsMargins(12, 18, 12, 12);
+    rulesLayout->setSpacing(6);
+    rulesLayout->addWidget(requireUpper);
+    rulesLayout->addWidget(requireLower);
+    rulesLayout->addWidget(requireDigit);
+    rulesLayout->addWidget(requireSpecial);
+
     auto *minEntropyInput = new QDoubleSpinBox;
     minEntropyInput->setRange(0.0, 512.0);
     minEntropyInput->setDecimals(1);
@@ -549,25 +887,30 @@ bool MainWindow::showCreatePolicyDialog()
 
     form->addRow("Название:", nameInput);
     form->addRow("Минимальная длина:", minLengthInput);
-    form->addRow("", requireUpper);
-    form->addRow("", requireLower);
-    form->addRow("", requireDigit);
-    form->addRow("", requireSpecial);
+    form->addRow("", rulesGroup);
     form->addRow("Минимальная энтропия:", minEntropyInput);
     form->addRow("Минимальная оценка:", minScoreInput);
 
-    auto *buttons = new QDialogButtonBox(&dialog);
-    QPushButton *createButton =
-        buttons->addButton("Создать", QDialogButtonBox::AcceptRole);
-    QPushButton *cancelButton =
-        buttons->addButton("Отмена", QDialogButtonBox::RejectRole);
-    form->addRow(buttons);
+    auto *buttonsLayout = new QHBoxLayout;
+    buttonsLayout->addStretch();
+
+    auto *cancelButton = new QPushButton("Отмена");
+    auto *createButton = new QPushButton("Создать");
+
+    setButtonVariant(cancelButton, "secondary");
+    setButtonVariant(createButton, "primary");
+
+    buttonsLayout->addWidget(cancelButton);
+    buttonsLayout->addWidget(createButton);
+
+    dialogLayout->addLayout(form);
+    dialogLayout->addLayout(buttonsLayout);
 
     connect(cancelButton, &QPushButton::clicked,
             &dialog, &QDialog::reject);
 
-    connect(createButton, &QPushButton::clicked, &dialog,
-            [&dialog] { dialog.accept(); });
+    connect(createButton, &QPushButton::clicked,
+            &dialog, &QDialog::accept);
 
     if (dialog.exec() != QDialog::Accepted)
         return false;
@@ -592,10 +935,11 @@ bool MainWindow::showCreatePolicyDialog()
         refreshPolicyControls(created.name);
         return true;
     } catch (const std::exception &error) {
-        QMessageBox::warning(
+        showStyledMessage(
             this,
             "Политика не создана",
-            QString::fromUtf8(error.what()));
+            QString::fromUtf8(error.what()),
+            QMessageBox::Warning);
         return false;
     } catch (...) {
         showFailure(this, "создание политики");
@@ -613,23 +957,30 @@ void MainWindow::deleteSelectedPolicy()
     const bool custom = item->data(Qt::UserRole + 1).toBool();
 
     if (!custom) {
-        QMessageBox::information(
+        showStyledMessage(
             this,
             "Удаление политики",
-            "Базовую политику удалить нельзя.");
+            "Базовую политику удалить нельзя.",
+            QMessageBox::Information);
         return;
     }
 
     QMessageBox confirmation(this);
     confirmation.setWindowTitle("Удаление политики");
+    confirmation.setIcon(QMessageBox::Question);
     confirmation.setText(
         QString("Удалить пользовательскую политику «%1» и все записи "
                 "истории и резервных копий, созданные по этой политике?")
             .arg(name));
 
     QPushButton *deleteButton =
-        confirmation.addButton("Удалить", QMessageBox::DestructiveRole);
+        qobject_cast<QPushButton *>(
+            confirmation.addButton(
+                "Удалить",
+                QMessageBox::DestructiveRole));
+
     confirmation.addButton("Отмена", QMessageBox::RejectRole);
+    styleMessageBox(confirmation);
     confirmation.exec();
 
     if (confirmation.clickedButton() != deleteButton)
@@ -641,10 +992,12 @@ void MainWindow::deleteSelectedPolicy()
         refreshPolicyControls();
         showHistory();
 
-        QMessageBox::information(
+        showStyledMessage(
             this,
             "Политика удалена",
-            "Политика и связанные записи удалены из истории и резервных копий.");
+            "Политика и связанные записи удалены из истории "
+            "и резервных копий.",
+            QMessageBox::Information);
     } catch (...) {
         showFailure(this, "удаление политики и связанных данных");
     }
@@ -654,13 +1007,17 @@ void MainWindow::buildMainPage()
 {
     auto *root = new QWidget;
     auto *rootLayout = new QHBoxLayout(root);
-    rootLayout->setContentsMargins(12, 12, 12, 12);
+    rootLayout->setContentsMargins(16, 16, 16, 16);
+    rootLayout->setSpacing(16);
 
     auto *sidebar = new QFrame;
     sidebar->setObjectName("Sidebar");
     sidebar->setFixedWidth(225);
 
     auto *sidebarLayout = new QVBoxLayout(sidebar);
+    sidebarLayout->setContentsMargins(10, 12, 10, 12);
+    sidebarLayout->setSpacing(6);
+
     const QStringList menuItems = {
         "Проверить пароль",
         "История проверок",
@@ -691,19 +1048,25 @@ void MainWindow::buildMainPage()
 
             QMessageBox question(this);
             question.setWindowTitle("Выход");
+            question.setIcon(QMessageBox::Question);
             question.setText(
                 "Выберите, что сделать: завершить работу программы "
                 "или выйти только из учётной записи.");
 
             QPushButton *exitProgramButton =
-                question.addButton(
-                    "Выйти из программы",
-                    QMessageBox::DestructiveRole);
+                qobject_cast<QPushButton *>(
+                    question.addButton(
+                        "Выйти из программы",
+                        QMessageBox::DestructiveRole));
+
             QPushButton *logoutButton =
-                question.addButton(
-                    "Выйти из учётной записи",
-                    QMessageBox::ActionRole);
+                qobject_cast<QPushButton *>(
+                    question.addButton(
+                        "Выйти из учётной записи",
+                        QMessageBox::ActionRole));
+
             question.addButton("Отмена", QMessageBox::RejectRole);
+            styleMessageBox(question);
             question.exec();
 
             if (question.clickedButton() == exitProgramButton) {
@@ -726,20 +1089,34 @@ void MainWindow::buildMainPage()
     // Страница проверки пароля.
     auto *checkPage = new QWidget;
     auto *checkLayout = new QVBoxLayout(checkPage);
+    checkLayout->setContentsMargins(24, 24, 24, 24);
+    checkLayout->setSpacing(14);
 
     auto *checkTitle = new QLabel("Проверка пароля");
     checkTitle->setObjectName("Title");
 
     m_policyCombo = new QComboBox;
-    auto *createPolicyButton = new QPushButton("Создать политику");
+
+    auto *createPolicyButton = new QPushButton("+");
+    createPolicyButton->setFixedSize(42, 42);
+    createPolicyButton->setToolTip("Создать политику");
+    createPolicyButton->setAccessibleName("Создать политику");
+    setButtonVariant(createPolicyButton, "primary");
 
     auto *policyRow = new QHBoxLayout;
-    policyRow->addWidget(m_policyCombo, 1);
+    policyRow->setSpacing(8);
+    policyRow->addWidget(
+        makeDropdownControl(
+            m_policyCombo,
+            checkPage,
+            "Показать доступные политики"),
+        1);
     policyRow->addWidget(createPolicyButton);
 
     auto *loginInput = new QLineEdit;
     loginInput->setMaxLength(64);
-    loginInput->setPlaceholderText("Логин, к которому относится проверка");
+    loginInput->setPlaceholderText(
+        "Логин, к которому относится проверка");
 
     auto *passwordInput = new QLineEdit;
     passwordInput->setMaxLength(4096);
@@ -748,13 +1125,18 @@ void MainWindow::buildMainPage()
         "Пароль проверяется в памяти и не сохраняется");
 
     auto *checkButton = new QPushButton("Проверить пароль");
+    setButtonVariant(checkButton, "primary");
+
     m_resultLabel = new QLabel;
+    m_resultLabel->setObjectName("ResultCard");
     m_resultLabel->setWordWrap(true);
+    m_resultLabel->setVisible(false);
 
     checkLayout->addWidget(checkTitle);
     checkLayout->addWidget(new QLabel(
         "Выберите политику, затем введите логин и пароль. "
-        "Каждая проверка сохраняется в личной истории; сам пароль не сохраняется."));
+        "Каждая проверка сохраняется в личной истории; "
+        "сам пароль не сохраняется."));
     checkLayout->addLayout(policyRow);
     checkLayout->addWidget(loginInput);
     checkLayout->addWidget(passwordInput);
@@ -771,12 +1153,15 @@ void MainWindow::buildMainPage()
             [this](int) {
         const auto selected =
             m_policyManager.find(m_policyCombo->currentData().toString());
+
         if (selected)
             m_policy = selected->policy;
     });
 
     connect(createPolicyButton, &QPushButton::clicked,
-            this, [this] { showCreatePolicyDialog(); });
+            this, [this] {
+        showCreatePolicyDialog();
+    });
 
     connect(checkButton, &QPushButton::clicked, this,
             [this, loginInput, passwordInput] {
@@ -786,8 +1171,11 @@ void MainWindow::buildMainPage()
 
         if (login.isEmpty()) {
             secret.fill(QChar(0));
-            QMessageBox::warning(
-                this, "Проверьте ввод", "Введите логин.");
+            showStyledMessage(
+                this,
+                "Проверьте ввод",
+                "Введите логин.",
+                QMessageBox::Warning);
             return;
         }
 
@@ -800,6 +1188,7 @@ void MainWindow::buildMainPage()
 
             Record record =
                 Evaluator::evaluate(secret, login, selected->policy);
+
             secret.fill(QChar(0));
             record.key =
                 QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -810,24 +1199,27 @@ void MainWindow::buildMainPage()
                 selected->policy.rules.value("minLength").toInt(12);
 
             QString adviceText;
+
             if (record.advice.isEmpty()) {
                 adviceText = "Советы по улучшению: нет.";
             } else {
-                adviceText = "Советы по улучшению:\n• " +
+                adviceText =
+                    "Советы по улучшению:\n• " +
                     record.advice.join("\n• ");
             }
 
-            m_resultLabel->setText(
+            const QString resultText =
                 QString(
-                    "Результат сохранён в истории.\n"
-                    "Политика: %1\n"
-                    "Логин: %2\n"
-                    "Оценка: %3/100\n"
-                    "Длина: %4 символов\n"
-                    "Желаемая минимальная длина: %5 символов\n"
-                    "Классы: %6\n"
-                    "Энтропия (непредсказуемость пароля): %7 бит\n"
-                    "Сложность: %8\n%9")
+                    "Результат сохранён в истории.\n\n"
+                    "Политика: %1\n\n"
+                    "Логин: %2\n\n"
+                    "Оценка: %3/100\n\n"
+                    "Длина: %4 символов\n\n"
+                    "Желаемая минимальная длина: %5 символов\n\n"
+                    "Классы: %6\n\n"
+                    "Энтропия (непредсказуемость пароля): %7 бит\n\n"
+                    "Сложность: %8\n\n"
+                    "%9")
                     .arg(record.policyName)
                     .arg(record.label)
                     .arg(record.score)
@@ -836,7 +1228,10 @@ void MainWindow::buildMainPage()
                     .arg(classNames(record.classMask))
                     .arg(record.entropyBits, 0, 'f', 1)
                     .arg(Evaluator::complexityName(record.score))
-                    .arg(adviceText));
+                    .arg(adviceText);
+
+            m_resultLabel->setText(resultText);
+            m_resultLabel->setVisible(true);
 
             showHistory();
         } catch (...) {
@@ -848,6 +1243,8 @@ void MainWindow::buildMainPage()
     // Страница истории проверок.
     auto *historyPage = new QWidget;
     auto *historyLayout = new QVBoxLayout(historyPage);
+    historyLayout->setContentsMargins(24, 24, 24, 24);
+    historyLayout->setSpacing(12);
 
     auto *historyTitle = new QLabel("История проверок");
     historyTitle->setObjectName("Title");
@@ -860,9 +1257,11 @@ void MainWindow::buildMainPage()
 
     auto *loginFilter = new QLineEdit;
     loginFilter->setPlaceholderText("Поиск по логину");
+    addSearchIcon(loginFilter);
 
     auto *policyFilter = new QLineEdit;
     policyFilter->setPlaceholderText("Поиск по политике");
+    addSearchIcon(policyFilter);
 
     auto *sortCombo = new QComboBox;
     sortCombo->addItems({
@@ -884,21 +1283,38 @@ void MainWindow::buildMainPage()
     auto *deleteCheckButton =
         new QPushButton("Удалить выбранную проверку");
 
+    setButtonVariant(deleteCheckButton, "danger");
+
     m_historyEmptyLabel = new QLabel("Проверок пока нет.");
     m_historyEmptyLabel->setObjectName("Hint");
 
     m_historyTable = makeHistoryTable(historyPage);
 
+    auto *filterLayout = new QHBoxLayout;
+    filterLayout->setSpacing(8);
+    filterLayout->addWidget(loginFilter, 1);
+    filterLayout->addWidget(policyFilter, 1);
+    filterLayout->addWidget(
+        makeDropdownControl(
+            sortCombo,
+            historyPage,
+            "Показать варианты сортировки"),
+        1);
+    filterLayout->addWidget(
+        makeDropdownControl(
+            complexityFilter,
+            historyPage,
+            "Показать фильтры сложности"),
+        1);
+
     auto *historyControls = new QHBoxLayout;
     historyControls->addWidget(showHistoryButton);
     historyControls->addWidget(deleteCheckButton);
+    historyControls->addStretch();
 
     historyLayout->addWidget(historyTitle);
     historyLayout->addWidget(historyHint);
-    historyLayout->addWidget(loginFilter);
-    historyLayout->addWidget(policyFilter);
-    historyLayout->addWidget(sortCombo);
-    historyLayout->addWidget(complexityFilter);
+    historyLayout->addLayout(filterLayout);
     historyLayout->addLayout(historyControls);
     historyLayout->addWidget(m_historyEmptyLabel);
     historyLayout->addWidget(m_historyTable, 1);
@@ -917,7 +1333,8 @@ void MainWindow::buildMainPage()
 
             records.erase(
                 std::remove_if(
-                    records.begin(), records.end(),
+                    records.begin(),
+                    records.end(),
                     [&filterText, &policyText, complexityFilter](
                         const Record &record) {
                         if (!filterText.isEmpty() &&
@@ -926,7 +1343,8 @@ void MainWindow::buildMainPage()
                         }
 
                         if (!policyText.isEmpty() &&
-                            !record.policyName.toCaseFolded().contains(policyText)) {
+                            !record.policyName.toCaseFolded().contains(
+                                policyText)) {
                             return true;
                         }
 
@@ -935,8 +1353,12 @@ void MainWindow::buildMainPage()
 
                         if (filterIndex == 1)
                             return record.score >= 40;
-                        if (filterIndex == 2)
-                            return record.score < 40 || record.score >= 70;
+
+                        if (filterIndex == 2) {
+                            return record.score < 40 ||
+                                   record.score >= 70;
+                        }
+
                         if (filterIndex == 3)
                             return record.score < 70;
 
@@ -945,6 +1367,7 @@ void MainWindow::buildMainPage()
                 records.end());
 
             const int sortIndex = sortCombo->currentIndex();
+
             if (sortIndex == 0) {
                 std::sort(records.begin(), records.end(),
                           [](const Record &a, const Record &b) {
@@ -975,21 +1398,29 @@ void MainWindow::buildMainPage()
 
     connect(deleteCheckButton, &QPushButton::clicked, this, [this] {
         const int row = m_historyTable->currentRow();
+
         if (row < 0) {
-            QMessageBox::information(
+            showStyledMessage(
                 this,
                 "Удаление проверки",
-                "Сначала выберите запись в истории.");
+                "Сначала выберите запись в истории.",
+                QMessageBox::Information);
             return;
         }
 
         QMessageBox question(this);
         question.setWindowTitle("Подтверждение");
+        question.setIcon(QMessageBox::Question);
         question.setText("Удалить выбранную проверку из истории?");
 
         QPushButton *deleteButton =
-            question.addButton("Удалить", QMessageBox::DestructiveRole);
+            qobject_cast<QPushButton *>(
+                question.addButton(
+                    "Удалить",
+                    QMessageBox::DestructiveRole));
+
         question.addButton("Отмена", QMessageBox::RejectRole);
+        styleMessageBox(question);
         question.exec();
 
         if (question.clickedButton() != deleteButton)
@@ -1001,8 +1432,12 @@ void MainWindow::buildMainPage()
         try {
             m_storage.remove(key);
             showHistory();
-            QMessageBox::information(
-                this, "Готово", "Проверка удалена из истории.");
+
+            showStyledMessage(
+                this,
+                "Готово",
+                "Проверка удалена из истории.",
+                QMessageBox::Information);
         } catch (...) {
             showFailure(this, "удаление проверки");
         }
@@ -1011,6 +1446,8 @@ void MainWindow::buildMainPage()
     // Страница экспорта и резервного копирования.
     auto *exportPage = new QWidget;
     auto *exportLayout = new QVBoxLayout(exportPage);
+    exportLayout->setContentsMargins(24, 24, 24, 24);
+    exportLayout->setSpacing(14);
 
     auto *exportTitle = new QLabel("Экспорт и резервная копия");
     exportTitle->setObjectName("Title");
@@ -1021,11 +1458,25 @@ void MainWindow::buildMainPage()
     auto *restoreButton =
         new QPushButton("Восстановить последнюю копию");
 
+    auto *exportGroup = new QGroupBox("Экспорт данных");
+    auto *exportGroupLayout = new QHBoxLayout(exportGroup);
+    exportGroupLayout->setContentsMargins(12, 20, 12, 12);
+    exportGroupLayout->addStretch();
+    exportGroupLayout->addWidget(jsonButton);
+    exportGroupLayout->addWidget(textButton);
+    exportGroupLayout->addStretch();
+
+    auto *backupGroup = new QGroupBox("Резервное копирование");
+    auto *backupGroupLayout = new QHBoxLayout(backupGroup);
+    backupGroupLayout->setContentsMargins(12, 20, 12, 12);
+    backupGroupLayout->addStretch();
+    backupGroupLayout->addWidget(backupButton);
+    backupGroupLayout->addWidget(restoreButton);
+    backupGroupLayout->addStretch();
+
     exportLayout->addWidget(exportTitle);
-    exportLayout->addWidget(jsonButton);
-    exportLayout->addWidget(textButton);
-    exportLayout->addWidget(backupButton);
-    exportLayout->addWidget(restoreButton);
+    exportLayout->addWidget(exportGroup);
+    exportLayout->addWidget(backupGroup);
     exportLayout->addWidget(new QLabel(
         "В отчёты включается история проверок, но не сами пароли."));
     exportLayout->addStretch();
@@ -1034,6 +1485,7 @@ void MainWindow::buildMainPage()
 
     const auto exportHistory = [this](bool asJson) {
         const QString exportsDirectory = m_dataDirectory + "/exports";
+
         if (!QDir().mkpath(exportsDirectory)) {
             showFailure(this, "создание каталога экспорта");
             return;
@@ -1054,47 +1506,60 @@ void MainWindow::buildMainPage()
             return;
 
         if (!exportPathAllowed(path)) {
-            QMessageBox::warning(
+            showStyledMessage(
                 this,
                 "Недопустимый путь",
-                "Путь находится вне разрешённого каталога.");
+                "Путь находится вне разрешённого каталога.",
+                QMessageBox::Warning);
             return;
         }
 
         try {
             const QVector<Record> records = m_storage.all();
+
             if (asJson)
                 Exporter::writeJson(path, records);
             else
                 Exporter::writeText(path, records);
 
-            QMessageBox::information(
-                this, "Экспорт", "Отчёт сохранён.");
+            showStyledMessage(
+                this,
+                "Экспорт",
+                "Отчёт сохранён.",
+                QMessageBox::Information);
         } catch (...) {
             showFailure(this, asJson ? "экспорт JSON" : "экспорт TXT");
         }
     };
 
     connect(jsonButton, &QPushButton::clicked, this,
-            [exportHistory] { exportHistory(true); });
+            [exportHistory] {
+        exportHistory(true);
+    });
+
     connect(textButton, &QPushButton::clicked, this,
-            [exportHistory] { exportHistory(false); });
+            [exportHistory] {
+        exportHistory(false);
+    });
 
     connect(backupButton, &QPushButton::clicked, this, [this] {
         if (!backupDirectoryAllowed()) {
-            QMessageBox::warning(
+            showStyledMessage(
                 this,
                 "Недопустимый путь",
-                "Путь находится вне разрешённого каталога.");
+                "Путь находится вне разрешённого каталога.",
+                QMessageBox::Warning);
             return;
         }
 
         try {
             m_storage.backupAll();
-            QMessageBox::information(
+
+            showStyledMessage(
                 this,
                 "Резервная копия",
-                "Резервная копия истории создана.");
+                "Резервная копия истории создана.",
+                QMessageBox::Information);
         } catch (...) {
             showFailure(this, "создание резервной копии");
         }
@@ -1103,12 +1568,16 @@ void MainWindow::buildMainPage()
     connect(restoreButton, &QPushButton::clicked, this, [this] {
         QMessageBox confirmation(this);
         confirmation.setWindowTitle("Подтверждение");
+        confirmation.setIcon(QMessageBox::Question);
         confirmation.setText(
             "Заменить текущую историю последней резервной копией?");
 
         QPushButton *yesButton =
-            confirmation.addButton("Да", QMessageBox::YesRole);
+            qobject_cast<QPushButton *>(
+                confirmation.addButton("Да", QMessageBox::YesRole));
+
         confirmation.addButton("Нет", QMessageBox::NoRole);
+        styleMessageBox(confirmation);
         confirmation.exec();
 
         if (confirmation.clickedButton() != yesButton)
@@ -1117,10 +1586,12 @@ void MainWindow::buildMainPage()
         try {
             m_storage.restoreLatestBackup();
             showHistory();
-            QMessageBox::information(
+
+            showStyledMessage(
                 this,
                 "Восстановление",
-                "История восстановлена из резервной копии.");
+                "История восстановлена из резервной копии.",
+                QMessageBox::Information);
         } catch (...) {
             showFailure(this, "восстановление резервной копии");
         }
@@ -1129,6 +1600,8 @@ void MainWindow::buildMainPage()
     // Страница управления политиками.
     auto *policyPage = new QWidget;
     auto *policyLayout = new QVBoxLayout(policyPage);
+    policyLayout->setContentsMargins(24, 24, 24, 24);
+    policyLayout->setSpacing(12);
 
     auto *policyTitle = new QLabel("Управление политиками");
     policyTitle->setObjectName("Title");
@@ -1141,15 +1614,23 @@ void MainWindow::buildMainPage()
     policyHint->setWordWrap(true);
 
     m_policyList = new QListWidget;
+    m_policyList->setSpacing(4);
+    m_policyList->setUniformItemSizes(false);
+
     auto *createManagedPolicyButton =
         new QPushButton("Создать новую политику");
+
     m_deletePolicyButton =
         new QPushButton("Удалить выбранную политику");
     m_deletePolicyButton->setEnabled(false);
 
+    setButtonVariant(createManagedPolicyButton, "primary");
+    setButtonVariant(m_deletePolicyButton, "secondary");
+
     auto *policyButtons = new QHBoxLayout;
     policyButtons->addWidget(createManagedPolicyButton);
     policyButtons->addWidget(m_deletePolicyButton);
+    policyButtons->addStretch();
 
     policyLayout->addWidget(policyTitle);
     policyLayout->addWidget(policyHint);
@@ -1159,13 +1640,16 @@ void MainWindow::buildMainPage()
     m_pages->addWidget(policyPage);
 
     connect(createManagedPolicyButton, &QPushButton::clicked,
-            this, [this] { showCreatePolicyDialog(); });
+            this, [this] {
+        showCreatePolicyDialog();
+    });
 
     connect(m_policyList, &QListWidget::currentItemChanged,
             this, [this](QListWidgetItem *current, QListWidgetItem *) {
         m_deletePolicyButton->setEnabled(
-            current &&
-            current->data(Qt::UserRole + 1).toBool());
+            current && current->data(Qt::UserRole + 1).toBool());
+
+        updatePolicyCardSelection(m_policyList);
     });
 
     connect(m_deletePolicyButton, &QPushButton::clicked,
@@ -1185,8 +1669,8 @@ void MainWindow::refreshHistory(const QVector<Record> &records)
         return;
 
     fillHistoryTable(m_historyTable, records);
-    const bool empty = records.isEmpty();
 
+    const bool empty = records.isEmpty();
     m_historyEmptyLabel->setVisible(empty);
     m_historyTable->setVisible(!empty);
 }
@@ -1198,10 +1682,12 @@ void MainWindow::showHistory()
 
     try {
         QVector<Record> records = m_storage.all();
+
         std::sort(records.begin(), records.end(),
                   [](const Record &a, const Record &b) {
             return a.checkedAt > b.checkedAt;
         });
+
         refreshHistory(records);
     } catch (...) {
         showFailure(this, "чтение истории проверок");
@@ -1216,9 +1702,12 @@ void MainWindow::navigate(int page)
 
 void MainWindow::setActiveNavigation(int index)
 {
-    for (int current = 0; current < m_navigationButtons.size(); ++current) {
+    for (int current = 0;
+         current < m_navigationButtons.size();
+         ++current) {
         QPushButton *button = m_navigationButtons.at(current);
         const bool active = current == index;
+
         button->setChecked(active);
         button->setProperty("active", active);
         button->style()->unpolish(button);
@@ -1231,13 +1720,19 @@ void MainWindow::deleteCurrentAccount()
 {
     QMessageBox confirmation(this);
     confirmation.setWindowTitle("Удаление учётной записи");
+    confirmation.setIcon(QMessageBox::Question);
     confirmation.setText(
         "Удалить учётную запись и всю её историю проверок? "
         "Это действие нельзя отменить.");
 
     QPushButton *deleteButton =
-        confirmation.addButton("Удалить", QMessageBox::DestructiveRole);
+        qobject_cast<QPushButton *>(
+            confirmation.addButton(
+                "Удалить",
+                QMessageBox::DestructiveRole));
+
     confirmation.addButton("Отмена", QMessageBox::RejectRole);
+    styleMessageBox(confirmation);
     confirmation.exec();
 
     if (confirmation.clickedButton() != deleteButton)
@@ -1245,6 +1740,7 @@ void MainWindow::deleteCurrentAccount()
 
     try {
         const QString accountKey = m_currentAccount.key;
+
         m_storage.deleteAccountData(accountKey);
         m_auth.removeAccount(accountKey);
 
@@ -1252,10 +1748,11 @@ void MainWindow::deleteCurrentAccount()
         m_currentAccount = {};
         showAuthChoice();
 
-        QMessageBox::information(
+        showStyledMessage(
             this,
             "Готово",
-            "Учётная запись и её история удалены.");
+            "Учётная запись и её история удалены.",
+            QMessageBox::Information);
     } catch (...) {
         showFailure(this, "удаление учётной записи");
     }
@@ -1270,19 +1767,25 @@ void MainWindow::closeEvent(QCloseEvent *event)
 
     QMessageBox question(this);
     question.setWindowTitle("Выход");
+    question.setIcon(QMessageBox::Question);
     question.setText(
         "Выберите, что сделать: завершить работу программы "
         "или выйти только из учётной записи.");
 
     QPushButton *exitProgramButton =
-        question.addButton(
-            "Выйти из программы",
-            QMessageBox::DestructiveRole);
+        qobject_cast<QPushButton *>(
+            question.addButton(
+                "Выйти из программы",
+                QMessageBox::DestructiveRole));
+
     QPushButton *logoutButton =
-        question.addButton(
-            "Выйти из учётной записи",
-            QMessageBox::ActionRole);
+        qobject_cast<QPushButton *>(
+            question.addButton(
+                "Выйти из учётной записи",
+                QMessageBox::ActionRole));
+
     question.addButton("Отмена", QMessageBox::RejectRole);
+    styleMessageBox(question);
     question.exec();
 
     if (question.clickedButton() == exitProgramButton) {
