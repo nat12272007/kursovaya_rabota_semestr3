@@ -11,6 +11,8 @@
 #include <stdexcept>
 #include <utility>
 
+using namespace std;
+
 namespace {
 
 QString signaturePathFor(const QString &customPoliciesPath)
@@ -31,10 +33,10 @@ void writeAtomically(const QString &path, const QByteArray &data)
     QSaveFile file(path);
 
     if (!file.open(QIODevice::WriteOnly))
-        throw std::runtime_error("Не удалось сохранить файл политик.");
+        throw runtime_error("Не удалось сохранить файл политик.");
 
     if (file.write(data) != data.size() || !file.commit())
-        throw std::runtime_error("Не удалось сохранить файл политик.");
+        throw runtime_error("Не удалось сохранить файл политик.");
 }
 
 QByteArray readFile(const QString &path, const char *errorMessage)
@@ -42,7 +44,7 @@ QByteArray readFile(const QString &path, const char *errorMessage)
     QFile file(path);
 
     if (!file.open(QIODevice::ReadOnly))
-        throw std::runtime_error(errorMessage);
+        throw runtime_error(errorMessage);
 
     return file.readAll();
 }
@@ -51,8 +53,8 @@ QByteArray readFile(const QString &path, const char *errorMessage)
 
 PolicyManager::PolicyManager(QString basePoliciesPath,
                              QString customPoliciesPath)
-    : m_basePoliciesPath(std::move(basePoliciesPath)),
-      m_customPoliciesPath(std::move(customPoliciesPath))
+    : m_basePoliciesPath(move(basePoliciesPath)),
+      m_customPoliciesPath(move(customPoliciesPath))
 {
 }
 
@@ -69,14 +71,14 @@ QVector<Policy> PolicyManager::parsePolicies(const QByteArray &data)
 
     if (parseError.error != QJsonParseError::NoError ||
         !document.isObject()) {
-        throw std::runtime_error("Файл политик имеет неверный формат.");
+        throw runtime_error("Файл политик имеет неверный формат.");
     }
 
     const QJsonValue policiesValue =
         document.object().value("policies");
 
     if (!policiesValue.isArray())
-        throw std::runtime_error("Файл политик имеет неверный формат.");
+        throw runtime_error("Файл политик имеет неверный формат.");
 
     const QJsonArray array = policiesValue.toArray();
 
@@ -85,7 +87,7 @@ QVector<Policy> PolicyManager::parsePolicies(const QByteArray &data)
 
     for (const QJsonValue &value : array) {
         if (!value.isObject())
-            throw std::runtime_error("Файл политик имеет неверный формат.");
+            throw runtime_error("Файл политик имеет неверный формат.");
 
         const QJsonObject object = value.toObject();
 
@@ -94,7 +96,7 @@ QVector<Policy> PolicyManager::parsePolicies(const QByteArray &data)
         policy.rules = object.value("rules").toObject();
 
         if (policy.name.isEmpty() || policy.rules.isEmpty())
-            throw std::runtime_error("В файле найдена некорректная политика.");
+            throw runtime_error("В файле найдена некорректная политика.");
 
         result.append(policy);
     }
@@ -107,7 +109,7 @@ QVector<Policy> PolicyManager::readPolicies(const QString &path,
 {
     if (!QFile::exists(path)) {
         if (fileRequired)
-            throw std::runtime_error("Файл базовых политик не найден.");
+            throw runtime_error("Файл базовых политик не найден.");
 
         return {};
     }
@@ -201,7 +203,7 @@ void PolicyManager::load()
 
         for (const PolicyEntry &entry : loaded) {
             if (normalizedName(entry.policy.name) == normalized) {
-                throw std::runtime_error(
+                throw runtime_error(
                     "Названия пользовательских и базовых политик "
                     "должны различаться.");
             }
@@ -218,7 +220,7 @@ QVector<PolicyEntry> PolicyManager::policies() const
     return m_policies;
 }
 
-std::optional<PolicyEntry> PolicyManager::find(const QString &name) const
+optional<PolicyEntry> PolicyManager::find(const QString &name) const
 {
     const QString normalized = normalizedName(name);
 
@@ -227,7 +229,7 @@ std::optional<PolicyEntry> PolicyManager::find(const QString &name) const
             return entry;
     }
 
-    return std::nullopt;
+    return nullopt;
 }
 
 void PolicyManager::saveCustomPolicies() const
@@ -289,16 +291,16 @@ Policy PolicyManager::createCustom(const Policy &source)
     policy.name = policy.name.trimmed();
 
     if (policy.name.isEmpty())
-        throw std::runtime_error("Введите название политики.");
+        throw runtime_error("Введите название политики.");
 
     if (policy.name.size() > 64)
-        throw std::runtime_error("Название политики слишком длинное.");
+        throw runtime_error("Название политики слишком длинное.");
 
     if (policy.rules.isEmpty())
-        throw std::runtime_error("Параметры политики не заданы.");
+        throw runtime_error("Параметры политики не заданы.");
 
     if (find(policy.name))
-        throw std::runtime_error(
+        throw runtime_error(
             "Политика с таким названием уже существует.");
 
     m_policies.append({policy, true});
@@ -322,7 +324,7 @@ void PolicyManager::removeCustom(const QString &name)
             continue;
 
         if (!m_policies.at(index).custom)
-            throw std::runtime_error("Базовую политику нельзя удалить.");
+            throw runtime_error("Базовую политику нельзя удалить.");
 
         const PolicyEntry removed = m_policies.at(index);
         m_policies.removeAt(index);
@@ -337,7 +339,7 @@ void PolicyManager::removeCustom(const QString &name)
         return;
     }
 
-    throw std::runtime_error("Политика не найдена.");
+    throw runtime_error("Политика не найдена.");
 }
 
 bool PolicyManager::integrityFailureDetected() const

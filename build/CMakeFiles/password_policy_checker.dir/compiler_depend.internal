@@ -2822,6 +2822,7 @@ CMakeFiles/password_policy_checker.dir/src/mainwindow.cpp.o
  /usr/include/x86_64-linux-gnu/qt6/QtWidgets/QGroupBox
  /usr/include/x86_64-linux-gnu/qt6/QtWidgets/QHBoxLayout
  /usr/include/x86_64-linux-gnu/qt6/QtWidgets/QHeaderView
+ /usr/include/x86_64-linux-gnu/qt6/QtWidgets/QInputDialog
  /usr/include/x86_64-linux-gnu/qt6/QtWidgets/QLabel
  /usr/include/x86_64-linux-gnu/qt6/QtWidgets/QLayout
  /usr/include/x86_64-linux-gnu/qt6/QtWidgets/QLineEdit
@@ -2854,6 +2855,7 @@ CMakeFiles/password_policy_checker.dir/src/mainwindow.cpp.o
  /usr/include/x86_64-linux-gnu/qt6/QtWidgets/qgridlayout.h
  /usr/include/x86_64-linux-gnu/qt6/QtWidgets/qgroupbox.h
  /usr/include/x86_64-linux-gnu/qt6/QtWidgets/qheaderview.h
+ /usr/include/x86_64-linux-gnu/qt6/QtWidgets/qinputdialog.h
  /usr/include/x86_64-linux-gnu/qt6/QtWidgets/qlabel.h
  /usr/include/x86_64-linux-gnu/qt6/QtWidgets/qlayout.h
  /usr/include/x86_64-linux-gnu/qt6/QtWidgets/qlayoutitem.h

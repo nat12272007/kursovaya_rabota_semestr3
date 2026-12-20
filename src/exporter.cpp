@@ -10,6 +10,8 @@
 
 #include <stdexcept>
 
+using namespace std;
+
 namespace {
 QJsonObject recordToJson(const Record &record)
 {
@@ -38,7 +40,7 @@ void saveFile(const QString &path, const QByteArray &contents)
     if (!file.open(QIODevice::WriteOnly) ||
         file.write(contents) != contents.size() ||
         !file.commit()) {
-        throw std::runtime_error("Не удалось сохранить отчёт.");
+        throw runtime_error("Не удалось сохранить отчёт.");
     }
 }
 }
@@ -69,7 +71,7 @@ void Exporter::writeText(const QString &path,
             "Дата проверки: %3\n"
             "Длина: %4 символов\n"
             "Классы символов: %5\n"
-            "Энтропия (непредсказуемость пароля): %6 бит\n"
+            "Оценочная энтропия: %6 бит\n"
             "Оценка: %7/100\n"
             "Сложность: %8\n")
             .arg(index++)

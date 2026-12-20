@@ -2814,6 +2814,7 @@ CMakeFiles/password_policy_checker.dir/src/mainwindow.cpp.o: /home/nat/kursovaya
   /usr/include/x86_64-linux-gnu/qt6/QtWidgets/QGroupBox \
   /usr/include/x86_64-linux-gnu/qt6/QtWidgets/QHBoxLayout \
   /usr/include/x86_64-linux-gnu/qt6/QtWidgets/QHeaderView \
+  /usr/include/x86_64-linux-gnu/qt6/QtWidgets/QInputDialog \
   /usr/include/x86_64-linux-gnu/qt6/QtWidgets/QLabel \
   /usr/include/x86_64-linux-gnu/qt6/QtWidgets/QLayout \
   /usr/include/x86_64-linux-gnu/qt6/QtWidgets/QLineEdit \
@@ -2846,6 +2847,7 @@ CMakeFiles/password_policy_checker.dir/src/mainwindow.cpp.o: /home/nat/kursovaya
   /usr/include/x86_64-linux-gnu/qt6/QtWidgets/qgridlayout.h \
   /usr/include/x86_64-linux-gnu/qt6/QtWidgets/qgroupbox.h \
   /usr/include/x86_64-linux-gnu/qt6/QtWidgets/qheaderview.h \
+  /usr/include/x86_64-linux-gnu/qt6/QtWidgets/qinputdialog.h \
   /usr/include/x86_64-linux-gnu/qt6/QtWidgets/qlabel.h \
   /usr/include/x86_64-linux-gnu/qt6/QtWidgets/qlayout.h \
   /usr/include/x86_64-linux-gnu/qt6/QtWidgets/qlayoutitem.h \
@@ -4385,6 +4387,8 @@ password_policy_checker_autogen/3YJK5W5UP7/qrc_resources.cpp:
 
 /usr/include/c++/13/bits/uses_allocator_args.h:
 
+/usr/include/x86_64-linux-gnu/qt6/QtWidgets/qinputdialog.h:
+
 /usr/include/x86_64-linux-gnu/qt6/QtCore/qsavefile.h:
 
 /usr/include/c++/13/stdlib.h:
@@ -4742,6 +4746,8 @@ password_policy_checker_autogen/3YJK5W5UP7/qrc_resources.cpp:
 /usr/include/openssl/bio.h:
 
 /usr/include/x86_64-linux-gnu/qt6/QtWidgets/qpushbutton.h:
+
+/usr/include/x86_64-linux-gnu/qt6/QtWidgets/QInputDialog:
 
 /usr/include/x86_64-linux-gnu/qt6/QtCore/qhashfunctions.h:
 

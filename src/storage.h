@@ -25,6 +25,16 @@ public:
     std::optional<Record> find(const QString &key) const;
     void add(const Record &record);
     void remove(const QString &key);
+    void updateLabel(const QString &key, const QString &newLabel);
+
+    //поиск читает исходный файл последовательно и передаёт совпадения по одному, контейнер с записями внутри функции не создаётся
+    qsizetype searchByLogin(
+        const QString &login,
+        const std::function<void(const Record &)> &onMatch) const;
+
+    //второй файл: результаты, не соответствующие парольной политике.
+    qsizetype createNoncompliantFile() const;
+    QVector<Record> readNoncompliantFile() const;
 
     void removeRecordsByPolicy(const QString &policyName);
 
@@ -54,4 +64,6 @@ private:
     void makeBackup(const QString &path) const;
     void restoreFile(const QString &target, const QString &backup);
     QString recordsPathForAccount(const QString &accountKey) const;
+    QString noncompliantPathForAccount(const QString &accountKey) const;
+    static QVector<Record> readAllFromFile(const QString &path);
 };

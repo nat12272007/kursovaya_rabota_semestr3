@@ -27,6 +27,7 @@
 #include <QHeaderView>
 #include <QHBoxLayout>
 #include <QIcon>
+#include <QInputDialog>
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
@@ -51,6 +52,8 @@
 #include <algorithm>
 #include <optional>
 #include <stdexcept>
+
+using namespace std;
 
 namespace {
 
@@ -247,7 +250,7 @@ QTableWidget *makeHistoryTable(QWidget *parent)
         "Дата проверки",
         "Длина",
         "Классы символов",
-        "Энтропия",
+        "Оценочная энтропия",
         "Оценка и сложность"
     });
 
@@ -263,36 +266,54 @@ QTableWidget *makeHistoryTable(QWidget *parent)
     return table;
 }
 
+//заполняет одну строку, один и тот же код используется при обычном просмотре истории, потоковом поиске и просмотре второго файла
+void fillHistoryRow(QTableWidget *table, int row, const Record &record)
+{
+    const QStringList values = {
+        QString::number(row + 1),
+        record.label,
+        record.policyName,
+        record.checkedAt.toString("yyyy-MM-dd HH:mm"),
+        QString::number(record.length),
+        classNames(record.classMask),
+        QString("%1 бит").arg(record.entropyBits, 0, 'f', 1),
+        QString("%1/100 — %2")
+            .arg(record.score)
+            .arg(Evaluator::complexityName(record.score))
+    };
+
+    for (int column = 0; column < values.size(); ++column) {
+        table->setItem(
+            row,
+            column,
+            new QTableWidgetItem(values.at(column)));
+    }
+
+    //скрытый UUID однозначно определяет запись, даже если логины совпадают
+    table->item(row, 0)->setData(Qt::UserRole, record.key);
+}
+
 void fillHistoryTable(QTableWidget *table,
                       const QVector<Record> &records)
 {
     table->setRowCount(records.size());
 
-    for (int row = 0; row < records.size(); ++row) {
-        const Record &record = records.at(row);
+    for (int row = 0; row < records.size(); ++row)
+        fillHistoryRow(table, row, records.at(row));
+}
 
-        const QStringList values = {
-            QString::number(row + 1),
-            record.label,
-            record.policyName,
-            record.checkedAt.toString("yyyy-MM-dd HH:mm"),
-            QString::number(record.length),
-            classNames(record.classMask),
-            QString("%1 бит").arg(record.entropyBits, 0, 'f', 1),
-            QString("%1/100 — %2")
-                .arg(record.score)
-                .arg(Evaluator::complexityName(record.score))
-        };
+void appendHistoryRow(QTableWidget *table, const Record &record)
+{
+    const int row = table->rowCount();
+    table->insertRow(row);
+    fillHistoryRow(table, row, record);
+}
 
-        for (int column = 0; column < values.size(); ++column) {
-            table->setItem(
-                row,
-                column,
-                new QTableWidgetItem(values.at(column)));
-        }
-
-        table->item(row, 0)->setData(Qt::UserRole, record.key);
-    }
+void showStorageError(QWidget *parent, const exception &error)
+{
+    showStyledMessage(
+        parent, "Операция не выполнена",
+        QString::fromUtf8(error.what()), QMessageBox::Warning);
 }
 
 void updatePolicyCardSelection(QListWidget *list)
@@ -340,7 +361,7 @@ MainWindow::MainWindow()
 
     try {
         if (m_dataDirectory.isEmpty())
-            throw std::runtime_error("Не удалось определить каталог данных.");
+            throw runtime_error("Не удалось определить каталог данных.");
 
         m_storage.initialize();
         loadPolicy();
@@ -372,7 +393,7 @@ void MainWindow::loadPolicy()
 
     const QVector<PolicyEntry> policies = m_policyManager.policies();
     if (policies.isEmpty())
-        throw std::runtime_error("Не настроена ни одна политика.");
+        throw runtime_error("Не настроена ни одна политика.");
 
     m_policy = policies.first().policy;
 }
@@ -547,7 +568,7 @@ void MainWindow::showLoginDialog()
                 return;
             }
 
-            const std::optional<AccountInfo> account =
+            const optional<AccountInfo> account =
                 m_auth.authenticate(enteredLogin, enteredPassword);
 
             enteredPassword.fill(QChar(0));
@@ -681,7 +702,7 @@ void MainWindow::showRegistrationDialog(const QString &prefilledLogin)
             enteredPassword.fill(QChar(0));
             dialog.accept();
             finishLogin(account);
-        } catch (const std::exception &error) {
+        } catch (const exception &error) {
             enteredPassword.fill(QChar(0));
 
             showStyledMessage(
@@ -934,7 +955,7 @@ bool MainWindow::showCreatePolicyDialog()
         const Policy created = m_policyManager.createCustom(policy);
         refreshPolicyControls(created.name);
         return true;
-    } catch (const std::exception &error) {
+    } catch (const exception &error) {
         showStyledMessage(
             this,
             "Политика не создана",
@@ -970,7 +991,8 @@ void MainWindow::deleteSelectedPolicy()
     confirmation.setIcon(QMessageBox::Question);
     confirmation.setText(
         QString("Удалить пользовательскую политику «%1» и все записи "
-                "истории и резервных копий, созданные по этой политике?")
+                "истории, второго файла и резервных копий, созданные "
+                "по этой политике?")
             .arg(name));
 
     QPushButton *deleteButton =
@@ -995,8 +1017,8 @@ void MainWindow::deleteSelectedPolicy()
         showStyledMessage(
             this,
             "Политика удалена",
-            "Политика и связанные записи удалены из истории "
-            "и резервных копий.",
+            "Политика и связанные записи удалены из истории, "
+            "второго файла и резервных копий.",
             QMessageBox::Information);
     } catch (...) {
         showFailure(this, "удаление политики и связанных данных");
@@ -1129,6 +1151,7 @@ void MainWindow::buildMainPage()
     m_resultLabel = new QLabel;
     m_resultLabel->setObjectName("ResultCard");
     m_resultLabel->setWordWrap(true);
+    m_resultLabel->setTextFormat(Qt::PlainText);
     m_resultLabel->setVisible(false);
 
     checkLayout->addWidget(checkTitle);
@@ -1183,7 +1206,7 @@ void MainWindow::buildMainPage()
                 m_policyManager.find(m_policyCombo->currentData().toString());
 
             if (!selected)
-                throw std::runtime_error("Выберите доступную политику.");
+                throw runtime_error("Выберите доступную политику.");
 
             Record record =
                 Evaluator::evaluate(secret, login, selected->policy);
@@ -1216,7 +1239,7 @@ void MainWindow::buildMainPage()
                     "Длина: %4 символов\n\n"
                     "Желаемая минимальная длина: %5 символов\n\n"
                     "Классы: %6\n\n"
-                    "Энтропия (непредсказуемость пароля): %7 бит\n\n"
+                    "Оценочная энтропия: %7 бит\n\n"
                     "Сложность: %8\n\n"
                     "%9")
                     .arg(record.policyName)
@@ -1253,12 +1276,25 @@ void MainWindow::buildMainPage()
     historyHint->setObjectName("Hint");
     historyHint->setWordWrap(true);
 
+    auto *loginSearch = new QLineEdit;
+    loginSearch->setMaxLength(64);
+    loginSearch->setPlaceholderText("Введите полный логин");
+    loginSearch->setToolTip("Точный поиск по логину без учёта регистра");
+    addSearchIcon(loginSearch);
+
+    auto *searchButton = new QPushButton("Найти по логину");
+    setButtonVariant(searchButton, "primary");
+
+    auto *searchLayout = new QHBoxLayout;
+    searchLayout->addWidget(loginSearch, 1);
+    searchLayout->addWidget(searchButton);
+
     auto *loginFilter = new QLineEdit;
-    loginFilter->setPlaceholderText("Поиск по логину");
+    loginFilter->setPlaceholderText("Часть логина (фильтр)");
     addSearchIcon(loginFilter);
 
     auto *policyFilter = new QLineEdit;
-    policyFilter->setPlaceholderText("Поиск по политике");
+    policyFilter->setPlaceholderText("Политика (фильтр)");
     addSearchIcon(policyFilter);
 
     auto *sortCombo = new QComboBox;
@@ -1278,8 +1314,10 @@ void MainWindow::buildMainPage()
     });
 
     auto *showHistoryButton = new QPushButton("Показать историю");
-    auto *deleteCheckButton =
-        new QPushButton("Удалить выбранную проверку");
+    auto *editCheckButton = new QPushButton("Изменить логин");
+    auto *deleteCheckButton = new QPushButton("Удалить проверку");
+
+    setButtonVariant(editCheckButton, "secondary");
 
     setButtonVariant(deleteCheckButton, "danger");
 
@@ -1307,17 +1345,66 @@ void MainWindow::buildMainPage()
 
     auto *historyControls = new QHBoxLayout;
     historyControls->addWidget(showHistoryButton);
+    historyControls->addWidget(editCheckButton);
     historyControls->addWidget(deleteCheckButton);
     historyControls->addStretch();
 
     historyLayout->addWidget(historyTitle);
     historyLayout->addWidget(historyHint);
+    historyLayout->addLayout(searchLayout);
     historyLayout->addLayout(filterLayout);
     historyLayout->addLayout(historyControls);
     historyLayout->addWidget(m_historyEmptyLabel);
     historyLayout->addWidget(m_historyTable, 1);
 
     m_pages->addWidget(historyPage);
+
+    //поиск по ключу - отдельная файловая операция, не сортировка и не фильтрация массива, в таблицу поступают только совпадения
+    const auto searchHistory = [this, loginSearch] {
+        const QString login = loginSearch->text().trimmed();
+        if (login.isEmpty()) {
+            showStyledMessage(
+                this, "Поиск", "Введите полный логин.",
+                QMessageBox::Warning);
+            return;
+        }
+
+        m_historyTable->setRowCount(0);
+        m_historyTable->setUpdatesEnabled(false);
+
+        try {
+            const qsizetype count = m_storage.searchByLogin(
+                login, [this](const Record &record) {
+                    appendHistoryRow(m_historyTable, record);
+                });
+
+            m_historyEmptyLabel->setText(
+                count == 0
+                    ? QStringLiteral("Совпадений не найдено.")
+                    : QString("Найдено записей: %1").arg(count));
+            m_historyEmptyLabel->setVisible(true);
+            m_historyTable->setVisible(count != 0);
+            m_historyTable->setUpdatesEnabled(true);
+        } catch (const exception &error) {
+            //при повреждении файла не оставляем частичные результат
+            m_historyTable->setRowCount(0);
+            m_historyTable->setUpdatesEnabled(true);
+            m_historyTable->setVisible(false);
+            m_historyEmptyLabel->setText("Поиск не выполнен.");
+            m_historyEmptyLabel->setVisible(true);
+            showStorageError(this, error);
+        } catch (...) {
+            m_historyTable->setRowCount(0);
+            m_historyTable->setUpdatesEnabled(true);
+            m_historyTable->setVisible(false);
+            m_historyEmptyLabel->setText("Поиск не выполнен.");
+            m_historyEmptyLabel->setVisible(true);
+            showFailure(this, "поиск по логину");
+        }
+    };
+
+    connect(searchButton, &QPushButton::clicked, this, searchHistory);
+    connect(loginSearch, &QLineEdit::returnPressed, this, searchHistory);
 
     connect(showHistoryButton, &QPushButton::clicked, this,
             [this, loginFilter, policyFilter, sortCombo, complexityFilter] {
@@ -1330,7 +1417,7 @@ void MainWindow::buildMainPage()
                 policyFilter->text().trimmed().toCaseFolded();
 
             records.erase(
-                std::remove_if(
+                remove_if(
                     records.begin(),
                     records.end(),
                     [&filterText, &policyText, complexityFilter](
@@ -1367,22 +1454,22 @@ void MainWindow::buildMainPage()
             const int sortIndex = sortCombo->currentIndex();
 
             if (sortIndex == 0) {
-                std::sort(records.begin(), records.end(),
+                sort(records.begin(), records.end(),
                           [](const Record &a, const Record &b) {
                     return a.checkedAt > b.checkedAt;
                 });
             } else if (sortIndex == 1) {
-                std::sort(records.begin(), records.end(),
+                sort(records.begin(), records.end(),
                           [](const Record &a, const Record &b) {
                     return a.checkedAt < b.checkedAt;
                 });
             } else if (sortIndex == 2) {
-                std::sort(records.begin(), records.end(),
+                sort(records.begin(), records.end(),
                           [](const Record &a, const Record &b) {
                     return a.score < b.score;
                 });
             } else {
-                std::sort(records.begin(), records.end(),
+                sort(records.begin(), records.end(),
                           [](const Record &a, const Record &b) {
                     return a.score > b.score;
                 });
@@ -1391,6 +1478,86 @@ void MainWindow::buildMainPage()
             refreshHistory(records);
         } catch (...) {
             showFailure(this, "чтение истории проверок");
+        }
+    });
+
+    connect(editCheckButton, &QPushButton::clicked, this, [this] {
+        const int row = m_historyTable->currentRow();
+
+        if (row < 0 || !m_historyTable->item(row, 0)) {
+            showStyledMessage(
+                this, "Изменение записи",
+                "Сначала выберите запись в истории.",
+                QMessageBox::Information);
+            return;
+        }
+
+        const QString key =
+            m_historyTable->item(row, 0)->data(Qt::UserRole).toString();
+
+        try {
+            //повторно читаем запись по её уникальному ключу, а не по номеру строки, который может измениться при сортировке
+            const auto selected = m_storage.find(key);
+            if (!selected)
+                throw runtime_error("Запись не найдена.");
+
+            QString newLabel = selected->label;
+            while (true) {
+                bool accepted = false;
+                newLabel = QInputDialog::getText(
+                    this, "Изменение записи",
+                    "Введите новый логин (от 1 до 64 символов):",
+                    QLineEdit::Normal, newLabel, &accepted).trimmed();
+
+                if (!accepted)
+                    return;
+
+                if (!newLabel.isEmpty() && newLabel.size() <= 64)
+                    break;
+
+                showStyledMessage(
+                    this, "Проверьте ввод",
+                    "Логин должен содержать от 1 до 64 символов.",
+                    QMessageBox::Warning);
+            }
+
+            if (newLabel == selected->label) {
+                showStyledMessage(
+                    this, "Изменение записи", "Логин не изменился.",
+                    QMessageBox::Information);
+                return;
+            }
+
+            QMessageBox confirmation(this);
+            confirmation.setWindowTitle("Подтверждение изменения");
+            confirmation.setIcon(QMessageBox::Question);
+            confirmation.setTextFormat(Qt::PlainText);
+            confirmation.setText(
+                QString("Изменить логин выбранной проверки?\n\n"
+                        "Старый логин: %1\nНовый логин: %2")
+                    .arg(selected->label, newLabel));
+
+            auto *saveButton = confirmation.addButton(
+                "Сохранить", QMessageBox::AcceptRole);
+            auto *cancelButton = confirmation.addButton(
+                "Отмена", QMessageBox::RejectRole);
+            confirmation.setDefaultButton(cancelButton);
+            styleMessageBox(confirmation);
+            confirmation.exec();
+
+            if (confirmation.clickedButton() != saveButton)
+                return;
+
+            m_storage.updateLabel(key, newLabel);
+            showHistory();
+
+            showStyledMessage(
+                this, "Готово", "Логин выбранной проверки изменён.",
+                QMessageBox::Information);
+        } catch (const exception &error) {
+            showStorageError(this, error);
+        } catch (...) {
+            showFailure(this, "изменение записи");
         }
     });
 
@@ -1471,14 +1638,90 @@ void MainWindow::buildMainPage()
     backupGroupLayout->addWidget(restoreButton);
     backupGroupLayout->addStretch();
 
+    auto *selectionGroup = new QGroupBox("Второй бинарный файл");
+    auto *selectionLayout = new QVBoxLayout(selectionGroup);
+    selectionLayout->setContentsMargins(12, 20, 12, 12);
+
+    auto *selectionHint = new QLabel(
+        "Отбор проверок, не соответствующих парольной политике. "
+        "Файл содержит результат последнего формирования; "
+        "для обновления сформируйте его повторно.");
+    selectionHint->setWordWrap(true);
+    selectionHint->setObjectName("Hint");
+
+    auto *createSelectionButton = new QPushButton("Сформировать второй файл");
+    auto *viewSelectionButton = new QPushButton("Просмотреть второй файл");
+
+    auto *selectionButtons = new QHBoxLayout;
+    selectionButtons->addWidget(createSelectionButton);
+    selectionButtons->addWidget(viewSelectionButton);
+    selectionLayout->addWidget(selectionHint);
+    selectionLayout->addLayout(selectionButtons);
+
     exportLayout->addWidget(exportTitle);
     exportLayout->addWidget(exportGroup);
     exportLayout->addWidget(backupGroup);
+    exportLayout->addWidget(selectionGroup);
     exportLayout->addWidget(new QLabel(
         "В отчёты включается история проверок, но не сами пароли."));
     exportLayout->addStretch();
 
     m_pages->addWidget(exportPage);
+
+    connect(createSelectionButton, &QPushButton::clicked, this, [this] {
+        try {
+            const qsizetype count = m_storage.createNoncompliantFile();
+
+            showStyledMessage(
+                this, "Второй файл сформирован",
+                QString("Отобрано записей: %1.\n"
+                        "Содержимое исходного файла не изменилось.")
+                    .arg(count),
+                QMessageBox::Information);
+        } catch (const exception &error) {
+            showStorageError(this, error);
+        } catch (...) {
+            showFailure(this, "формирование второго файла");
+        }
+    });
+
+    connect(viewSelectionButton, &QPushButton::clicked, this, [this] {
+        try {
+            //читаем второй файл с диска, а не фильтруем текущую историю
+            const QVector<Record> records = m_storage.readNoncompliantFile();
+
+            QDialog dialog(this);
+            dialog.setWindowTitle("Второй бинарный файл");
+            dialog.resize(1000, 550);
+
+            auto *layout = new QVBoxLayout(&dialog);
+            auto *hint = new QLabel(
+                records.isEmpty()
+                    ? QStringLiteral("Во втором файле нет записей.")
+                    : QString("Записей во втором файле: %1. "
+                              "Все проверки не соответствуют политике.")
+                          .arg(records.size()),
+                &dialog);
+            hint->setWordWrap(true);
+            layout->addWidget(hint);
+
+            auto *table = makeHistoryTable(&dialog);
+            fillHistoryTable(table, records);
+            table->setVisible(!records.isEmpty());
+            layout->addWidget(table, 1);
+
+            auto *closeButton = new QPushButton("Закрыть", &dialog);
+            layout->addWidget(closeButton);
+            connect(closeButton, &QPushButton::clicked,
+                    &dialog, &QDialog::accept);
+
+            dialog.exec();
+        } catch (const exception &error) {
+            showStorageError(this, error);
+        } catch (...) {
+            showFailure(this, "просмотр второго файла");
+        }
+    });
 
     const auto exportHistory = [this](bool asJson) {
         const QString exportsDirectory = m_dataDirectory + "/exports";
@@ -1604,8 +1847,8 @@ void MainWindow::buildMainPage()
 
     auto *policyHint = new QLabel(
         "Базовые политики доступны для выбора, но не удаляются. "
-        "При удалении пользовательской политики удаляются также записи "
-        "истории и соответствующие резервные копии.");
+        "При удалении пользовательской политики удаляются также связанные "
+        "записи истории, второго файла и резервных копий.");
     policyHint->setObjectName("Hint");
     policyHint->setWordWrap(true);
 
@@ -1667,6 +1910,7 @@ void MainWindow::refreshHistory(const QVector<Record> &records)
     fillHistoryTable(m_historyTable, records);
 
     const bool empty = records.isEmpty();
+    m_historyEmptyLabel->setText("Проверок пока нет или нет совпадений по фильтру.");
     m_historyEmptyLabel->setVisible(empty);
     m_historyTable->setVisible(!empty);
 }
@@ -1679,7 +1923,7 @@ void MainWindow::showHistory()
     try {
         QVector<Record> records = m_storage.all();
 
-        std::sort(records.begin(), records.end(),
+        sort(records.begin(), records.end(),
                   [](const Record &a, const Record &b) {
             return a.checkedAt > b.checkedAt;
         });
@@ -1718,8 +1962,8 @@ void MainWindow::deleteCurrentAccount()
     confirmation.setWindowTitle("Удаление учётной записи");
     confirmation.setIcon(QMessageBox::Question);
     confirmation.setText(
-        "Удалить учётную запись и всю её историю проверок? "
-        "Это действие нельзя отменить.");
+        "Удалить учётную запись, всю её историю проверок "
+        "и второй бинарный файл? Это действие нельзя отменить.");
 
     QPushButton *deleteButton =
         qobject_cast<QPushButton *>(

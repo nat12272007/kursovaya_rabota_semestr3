@@ -17,11 +17,13 @@
 #include <stdexcept>
 #include <utility>
 
+using namespace std;
+
 namespace {
 const QByteArray RecordsMagic("TZREC001", 8);
 constexpr quint32 MaxRecordSize = 1024 * 1024;
 constexpr int MaxBackupCount = 10;
-std::atomic<quint64> backupSequence{0};
+atomic<quint64> backupSequence{0};
 
 QRegularExpression backupPattern(const QString &fileName)
 {
@@ -85,7 +87,7 @@ void rotateBackups(const QString &directoryPath, const QString &fileName)
     if (backups.size() <= MaxBackupCount)
         return;
 
-    std::sort(backups.begin(), backups.end(),
+    sort(backups.begin(), backups.end(),
               [](const QFileInfo &left, const QFileInfo &right) {
         if (left.lastModified() != right.lastModified())
             return left.lastModified() < right.lastModified();
@@ -123,7 +125,7 @@ QByteArray encodeRecord(const Record &record)
         << record.checkedAt;
 
     if (out.status() != QDataStream::Ok)
-        throw std::runtime_error("Не удалось подготовить запись.");
+        throw runtime_error("Не удалось подготовить запись.");
 
     return bytes;
 }
@@ -171,10 +173,10 @@ Record decodeRecord(const QByteArray &bytes)
         length < 0 ||
         mask < 0 || mask > 15 ||
         score < 1 || score > 100 ||
-        !std::isfinite(record.entropyBits) ||
+        !isfinite(record.entropyBits) ||
         record.entropyBits < 0.0 ||
         emptyAdvice) {
-        throw std::runtime_error("Файл записей имеет неверный формат.");
+        throw runtime_error("Файл записей имеет неверный формат.");
     }
 
     record.policyParams = paramsDocument.object();
@@ -186,25 +188,34 @@ Record decodeRecord(const QByteArray &bytes)
 }
 
 Storage::Storage(QString directory)
-    : m_directory(std::move(directory))
+    : m_directory(move(directory))
 {
 }
 
 void Storage::initialize()
 {
     if (!QDir().mkpath(m_directory))
-        throw std::runtime_error("Не удалось создать каталог данных.");
+        throw runtime_error("Не удалось создать каталог данных.");
 }
 
 QString Storage::recordsPathForAccount(const QString &accountKey) const
 {
     const QUuid key(accountKey);
     if (key.isNull())
-        throw std::runtime_error("Не удалось открыть данные учётной записи.");
+        throw runtime_error("Не удалось открыть данные учётной записи.");
 
     const QString safeKey =
         key.toString(QUuid::WithoutBraces).toLower();
     return m_directory + "/records_" + safeKey + ".bin";
+}
+
+QString Storage::noncompliantPathForAccount(const QString &accountKey) const
+{
+    //используем тот же проверенный UUID, что и для исходной истории
+    const QString recordsName = QFileInfo(
+        recordsPathForAccount(accountKey)).fileName();
+    return m_directory + "/noncompliant_" +
+        recordsName.mid(QStringLiteral("records_").size());
 }
 
 void Storage::activateAccount(const QString &accountKey)
@@ -213,7 +224,7 @@ void Storage::activateAccount(const QString &accountKey)
         QUuid(accountKey).toString(QUuid::WithoutBraces).toLower();
 
     if (QUuid(m_accountKey).isNull())
-        throw std::runtime_error("Не удалось открыть данные учётной записи.");
+        throw runtime_error("Не удалось открыть данные учётной записи.");
 
     m_recordsPath = recordsPathForAccount(m_accountKey);
 
@@ -226,11 +237,11 @@ void Storage::activateAccount(const QString &accountKey)
 
             QFile source(legacyPath);
             if (!source.open(QIODevice::ReadOnly))
-                throw std::runtime_error("Не удалось прочитать старые записи.");
+                throw runtime_error("Не удалось прочитать старые записи.");
 
             QSaveFile destination(m_recordsPath);
             if (!destination.open(QIODevice::WriteOnly))
-                throw std::runtime_error(
+                throw runtime_error(
                     "Не удалось создать историю учётной записи.");
 
             const QByteArray data = source.readAll();
@@ -238,17 +249,17 @@ void Storage::activateAccount(const QString &accountKey)
                 destination.write(data) != data.size() ||
                 !destination.commit()) {
                 destination.cancelWriting();
-                throw std::runtime_error("Не удалось перенести старые записи.");
+                throw runtime_error("Не удалось перенести старые записи.");
             }
         } else {
             QSaveFile file(m_recordsPath);
             if (!file.open(QIODevice::WriteOnly))
-                throw std::runtime_error(
+                throw runtime_error(
                     "Не удалось создать историю учётной записи.");
 
             writeHeader(file);
             if (!file.commit())
-                throw std::runtime_error(
+                throw runtime_error(
                     "Не удалось создать историю учётной записи.");
         }
 
@@ -257,7 +268,7 @@ void Storage::activateAccount(const QString &accountKey)
             if (!marker.open(QIODevice::WriteOnly) ||
                 marker.write("done") != 4 ||
                 !marker.commit()) {
-                throw std::runtime_error(
+                throw runtime_error(
                     "Не удалось завершить перенос истории.");
             }
         }
@@ -270,12 +281,19 @@ void Storage::deleteAccountData(const QString &accountKey)
 {
     const QString accountRecordsPath = recordsPathForAccount(accountKey);
     const QString fileName = QFileInfo(accountRecordsPath).fileName();
+    const QString selectionPath = noncompliantPathForAccount(accountKey);
     const QString backupsDirectory = m_directory + "/backups";
 
     if (QFile::exists(accountRecordsPath) &&
         !QFile::remove(accountRecordsPath)) {
-        throw std::runtime_error(
+        throw runtime_error(
             "Не удалось удалить историю учётной записи.");
+    }
+
+    if (QFile::exists(selectionPath) &&
+        !QFile::remove(selectionPath)) {
+        throw runtime_error(
+            "Не удалось удалить второй файл учётной записи.");
     }
 
     const QFileInfoList backups =
@@ -283,7 +301,7 @@ void Storage::deleteAccountData(const QString &accountKey)
 
     for (const QFileInfo &backup : backups) {
         if (!QFile::remove(backup.absoluteFilePath())) {
-            throw std::runtime_error(
+            throw runtime_error(
                 "Не удалось удалить резервные копии учётной записи.");
         }
     }
@@ -300,33 +318,37 @@ void Storage::deleteAccountData(const QString &accountKey)
 void Storage::writeHeader(QIODevice &file)
 {
     if (file.write(RecordsMagic) != RecordsMagic.size())
-        throw std::runtime_error("Не удалось записать заголовок файла.");
+        throw runtime_error("Не удалось записать заголовок файла.");
 }
 
 void Storage::checkHeader(QFile &file)
 {
     if (file.read(RecordsMagic.size()) != RecordsMagic)
-        throw std::runtime_error("Файл записей имеет неверный формат.");
+        throw runtime_error("Файл записей имеет неверный формат.");
 }
 
 bool Storage::readRecord(QFile &file, Record &record)
 {
+    //пустое чтение допустимо только в конце исправного файла
+    if (file.error() != QFile::NoError)
+        throw runtime_error("Не удалось прочитать файл записей.");
+
     if (file.atEnd())
         return false;
 
     const QByteArray prefix = file.read(4);
     if (prefix.size() != 4)
-        throw std::runtime_error("Файл записей повреждён.");
+        throw runtime_error("Файл записей повреждён.");
 
     const quint32 size = qFromLittleEndian<quint32>(
         reinterpret_cast<const uchar *>(prefix.constData()));
 
     if (size == 0 || size > MaxRecordSize)
-        throw std::runtime_error("Файл записей повреждён.");
+        throw runtime_error("Файл записей повреждён.");
 
     const QByteArray payload = file.read(static_cast<qint64>(size));
     if (payload.size() != static_cast<qsizetype>(size))
-        throw std::runtime_error("Файл записей повреждён.");
+        throw runtime_error("Файл записей повреждён.");
 
     record = decodeRecord(payload);
     return true;
@@ -337,7 +359,7 @@ void Storage::writeRecord(QIODevice &file, const Record &record)
     const QByteArray payload = encodeRecord(record);
     if (payload.isEmpty() ||
         payload.size() > static_cast<qsizetype>(MaxRecordSize)) {
-        throw std::runtime_error("Размер записи превышает допустимый.");
+        throw runtime_error("Размер записи превышает допустимый.");
     }
 
     const quint32 size =
@@ -345,7 +367,7 @@ void Storage::writeRecord(QIODevice &file, const Record &record)
 
     if (file.write(reinterpret_cast<const char *>(&size), 4) != 4 ||
         file.write(payload) != payload.size()) {
-        throw std::runtime_error("Не удалось записать запись.");
+        throw runtime_error("Не удалось записать запись.");
     }
 }
 
@@ -353,7 +375,7 @@ void Storage::validateRecordsFile(const QString &path)
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
-        throw std::runtime_error("Не удалось открыть файл записей.");
+        throw runtime_error("Не удалось открыть файл записей.");
 
     checkHeader(file);
 
@@ -366,7 +388,7 @@ bool Storage::containsPolicyInFile(const QString &path,
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
-        throw std::runtime_error("Не удалось прочитать файл истории.");
+        throw runtime_error("Не удалось прочитать файл истории.");
 
     checkHeader(file);
 
@@ -386,13 +408,13 @@ void Storage::removePolicyFromFile(const QString &path,
 {
     QFile source(path);
     if (!source.open(QIODevice::ReadOnly))
-        throw std::runtime_error("Не удалось открыть файл истории.");
+        throw runtime_error("Не удалось открыть файл истории.");
 
     checkHeader(source);
 
     QSaveFile destination(path);
     if (!destination.open(QIODevice::WriteOnly))
-        throw std::runtime_error("Не удалось обновить файл истории.");
+        throw runtime_error("Не удалось обновить файл истории.");
 
     try {
         writeHeader(destination);
@@ -404,7 +426,7 @@ void Storage::removePolicyFromFile(const QString &path,
         }
 
         if (!destination.commit())
-            throw std::runtime_error("Не удалось сохранить файл истории.");
+            throw runtime_error("Не удалось сохранить файл истории.");
     } catch (...) {
         destination.cancelWriting();
         throw;
@@ -414,11 +436,16 @@ void Storage::removePolicyFromFile(const QString &path,
 QVector<Record> Storage::all() const
 {
     if (m_recordsPath.isEmpty())
-        throw std::runtime_error("Сначала войдите в учётную запись.");
+        throw runtime_error("Сначала войдите в учётную запись.");
 
-    QFile file(m_recordsPath);
+    return readAllFromFile(m_recordsPath);
+}
+
+QVector<Record> Storage::readAllFromFile(const QString &path)
+{
+    QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
-        throw std::runtime_error("Не удалось открыть историю проверок.");
+        throw runtime_error("Не удалось открыть файл записей.");
 
     checkHeader(file);
 
@@ -430,14 +457,14 @@ QVector<Record> Storage::all() const
     return records;
 }
 
-std::optional<Record> Storage::find(const QString &key) const
+optional<Record> Storage::find(const QString &key) const
 {
     if (m_recordsPath.isEmpty())
-        throw std::runtime_error("Сначала войдите в учётную запись.");
+        throw runtime_error("Сначала войдите в учётную запись.");
 
     QFile file(m_recordsPath);
     if (!file.open(QIODevice::ReadOnly))
-        throw std::runtime_error("Не удалось открыть историю проверок.");
+        throw runtime_error("Не удалось открыть историю проверок.");
 
     checkHeader(file);
 
@@ -447,7 +474,7 @@ std::optional<Record> Storage::find(const QString &key) const
             return record;
     }
 
-    return std::nullopt;
+    return nullopt;
 }
 
 void Storage::makeBackup(const QString &path) const
@@ -457,7 +484,7 @@ void Storage::makeBackup(const QString &path) const
 
     const QString backupsDirectory = m_directory + "/backups";
     if (!QDir().mkpath(backupsDirectory))
-        throw std::runtime_error("Не удалось создать каталог резервных копий.");
+        throw runtime_error("Не удалось создать каталог резервных копий.");
 
     const QString fileName = QFileInfo(path).fileName();
     const QString timestamp =
@@ -470,33 +497,34 @@ void Storage::makeBackup(const QString &path) const
         timestamp + "_" + sequence + ".bak";
 
     if (!QFile::copy(path, backupPath))
-        throw std::runtime_error("Не удалось создать резервную копию.");
+        throw runtime_error("Не удалось создать резервную копию.");
 
     rotateBackups(backupsDirectory, fileName);
 }
 
 void Storage::rewriteFile(
     const QString &path,
-    const std::function<void(QFile &, QSaveFile &)> &operation)
+    const function<void(QFile &, QSaveFile &)> &operation)
 {
+    //сначала создаём резервную копию, QSaveFile пишет во временный файл, commit() заменяет оригинал только после успешной записи
     makeBackup(path);
 
     QFile source(path);
     if (!source.open(QIODevice::ReadOnly))
-        throw std::runtime_error("Не удалось открыть историю проверок.");
+        throw runtime_error("Не удалось открыть историю проверок.");
 
     checkHeader(source);
 
     QSaveFile destination(path);
     if (!destination.open(QIODevice::WriteOnly))
-        throw std::runtime_error("Не удалось обновить историю проверок.");
+        throw runtime_error("Не удалось обновить историю проверок.");
 
     try {
         writeHeader(destination);
         operation(source, destination);
 
         if (!destination.commit())
-            throw std::runtime_error("Не удалось сохранить историю проверок.");
+            throw runtime_error("Не удалось сохранить историю проверок.");
     } catch (...) {
         destination.cancelWriting();
         throw;
@@ -504,23 +532,26 @@ void Storage::rewriteFile(
 }
 
 void Storage::rewrite(
-    const std::function<void(QFile &, QSaveFile &)> &operation)
+    const function<void(QFile &, QSaveFile &)> &operation)
 {
     if (m_recordsPath.isEmpty())
-        throw std::runtime_error("Сначала войдите в учётную запись.");
+        throw runtime_error("Сначала войдите в учётную запись.");
 
     rewriteFile(m_recordsPath, operation);
 }
 
 void Storage::add(const Record &record)
 {
-    if (record.key.isEmpty() ||
-        record.label.trimmed().isEmpty()) {
-        throw std::runtime_error("Укажите логин для записи результата.");
+    if (record.key.isEmpty())
+        throw runtime_error("Не задан ключ записи.");
+
+    if (record.label.trimmed().isEmpty() ||
+        record.label.trimmed().size() > 64) {
+        throw runtime_error("Логин должен содержать от 1 до 64 символов.");
     }
 
     if (find(record.key))
-        throw std::runtime_error("Запись с таким ключом уже существует.");
+        throw runtime_error("Запись с таким ключом уже существует.");
 
     rewrite([&record](QFile &source, QSaveFile &destination) {
         Record current;
@@ -534,7 +565,7 @@ void Storage::add(const Record &record)
 void Storage::remove(const QString &key)
 {
     if (key.isEmpty() || !find(key))
-        throw std::runtime_error("Запись не найдена.");
+        throw runtime_error("Запись не найдена.");
 
     rewrite([&key](QFile &source, QSaveFile &destination) {
         Record current;
@@ -546,16 +577,143 @@ void Storage::remove(const QString &key)
     });
 }
 
+void Storage::updateLabel(const QString &key, const QString &newLabel)
+{
+    const QString label = newLabel.trimmed();
+
+    if (m_recordsPath.isEmpty())
+        throw runtime_error("Сначала войдите в учётную запись.");
+
+    if (key.isEmpty())
+        throw runtime_error("Запись не выбрана.");
+
+    if (label.isEmpty() || label.size() > 64)
+        throw runtime_error("Логин должен содержать от 1 до 64 символов.");
+
+    //переписываем запись за записью без вспомогательного массива, UUID остаётся прежним, остальные поля не изменяются
+    rewrite([&key, &label](QFile &source, QSaveFile &destination) {
+        bool found = false;
+        Record current;
+        while (readRecord(source, current)) {
+            if (current.key == key) {
+                if (found)
+                    throw runtime_error("Обнаружен повторяющийся ключ.");
+
+                current.label = label;
+                found = true;
+            }
+
+            writeRecord(destination, current);
+        }
+
+        //при отсутствии ключа отменяем замену исходного файла
+        if (!found)
+            throw runtime_error("Запись не найдена.");
+    });
+}
+
+qsizetype Storage::searchByLogin(
+    const QString &login,
+    const function<void(const Record &)> &onMatch) const
+{
+    if (m_recordsPath.isEmpty())
+        throw runtime_error("Сначала войдите в учётную запись.");
+
+    const QString trimmed = login.trimmed();
+    if (trimmed.isEmpty() || trimmed.size() > 64)
+        throw runtime_error("Укажите логин для поиска.");
+
+    const QString key = trimmed.toCaseFolded();
+
+    if (!onMatch)
+        throw runtime_error("Не задан обработчик результатов поиска.");
+
+    QFile source(m_recordsPath);
+    if (!source.open(QIODevice::ReadOnly))
+        throw runtime_error("Не удалось открыть историю проверок.");
+
+    checkHeader(source);
+
+    /* сравниваем полный логин без учёта регистра
+    в памяти находится только одна запись, совпадения сразу передаются обработчику 
+    повторные логины допустимы */
+    qsizetype count = 0;
+    Record current;
+    while (readRecord(source, current)) {
+        if (current.label.trimmed().toCaseFolded() == key) {
+            onMatch(current);
+            ++count;
+        }
+    }
+
+    return count;
+}
+
+qsizetype Storage::createNoncompliantFile() const
+{
+    if (m_recordsPath.isEmpty())
+        throw runtime_error("Сначала войдите в учётную запись.");
+
+    QFile source(m_recordsPath);
+    if (!source.open(QIODevice::ReadOnly))
+        throw runtime_error("Не удалось открыть исходный файл.");
+
+    checkHeader(source);
+
+    QSaveFile destination(noncompliantPathForAccount(m_accountKey));
+    if (!destination.open(QIODevice::WriteOnly))
+        throw runtime_error("Не удалось создать второй файл.");
+
+    /* исходный файл открыт только для чтения
+    Во второй файл записываем только неподходящие под политику пароли
+    формат записей совпадает с форматом исходного файла */
+    qsizetype count = 0;
+
+    try {
+        writeHeader(destination);
+
+        Record current;
+        while (readRecord(source, current)) {
+            if (!current.compliant) {
+                writeRecord(destination, current);
+                ++count;
+            }
+        }
+
+        //даже при отсутствии совпадений создаётся корректный пустой файл, при ошибке старая версия второго файла сохраняется
+        if (!destination.commit())
+            throw runtime_error("Не удалось сохранить второй файл.");
+    } catch (...) {
+        destination.cancelWriting();
+        throw;
+    }
+
+    return count;
+}
+
+QVector<Record> Storage::readNoncompliantFile() const
+{
+    if (m_recordsPath.isEmpty())
+        throw runtime_error("Сначала войдите в учётную запись.");
+
+    const QString path = noncompliantPathForAccount(m_accountKey);
+    if (!QFile::exists(path))
+        throw runtime_error("Второй файл ещё не сформирован.");
+
+    //открываем именно ранее сформированный бинарный файл, а не повторно выполняем отбор по исходному
+    return readAllFromFile(path);
+}
+
 void Storage::removeRecordsByPolicy(const QString &policyName)
 {
     const QString targetName = policyName.trimmed();
     if (targetName.isEmpty())
-        throw std::runtime_error("Название политики не задано.");
+        throw runtime_error("Название политики не задано.");
 
     const QDir dataDirectory(m_directory);
     QStringList historyFileNames =
         dataDirectory.entryList(
-            QStringList{"records_*.bin"},
+            QStringList{"records_*.bin", "noncompliant_*.bin"},
             QDir::Files | QDir::NoDotAndDotDot,
             QDir::Name);
 
@@ -602,7 +760,7 @@ void Storage::removeRecordsByPolicy(const QString &policyName)
 void Storage::backupAll() const
 {
     if (m_recordsPath.isEmpty())
-        throw std::runtime_error("Сначала войдите в учётную запись.");
+        throw runtime_error("Сначала войдите в учётную запись.");
 
     makeBackup(m_recordsPath);
 }
@@ -615,27 +773,27 @@ void Storage::restoreFile(const QString &target,
 
     QFile source(backup);
     if (!source.open(QIODevice::ReadOnly))
-        throw std::runtime_error("Не удалось открыть резервную копию.");
+        throw runtime_error("Не удалось открыть резервную копию.");
 
     QSaveFile destination(target);
     if (!destination.open(QIODevice::WriteOnly))
-        throw std::runtime_error("Не удалось восстановить файл.");
+        throw runtime_error("Не удалось восстановить файл.");
 
     try {
         while (!source.atEnd()) {
             const QByteArray chunk = source.read(64 * 1024);
 
             if (chunk.isEmpty() && source.error() != QFile::NoError)
-                throw std::runtime_error(
+                throw runtime_error(
                     "Не удалось прочитать резервную копию.");
 
             if (destination.write(chunk) != chunk.size())
-                throw std::runtime_error(
+                throw runtime_error(
                     "Не удалось записать восстановленный файл.");
         }
 
         if (!destination.commit())
-            throw std::runtime_error(
+            throw runtime_error(
                 "Не удалось завершить восстановление файла.");
     } catch (...) {
         destination.cancelWriting();
@@ -646,14 +804,14 @@ void Storage::restoreFile(const QString &target,
 QStringList Storage::restoreLatestBackup()
 {
     if (m_recordsPath.isEmpty())
-        throw std::runtime_error("Сначала войдите в учётную запись.");
+        throw runtime_error("Сначала войдите в учётную запись.");
 
     const QString backupPath = latestBackupPath(
         m_directory + "/backups",
         QFileInfo(m_recordsPath).fileName());
 
     if (backupPath.isEmpty())
-        throw std::runtime_error("Резервная копия не найдена.");
+        throw runtime_error("Резервная копия не найдена.");
 
     validateRecordsFile(backupPath);
     restoreFile(m_recordsPath, backupPath);

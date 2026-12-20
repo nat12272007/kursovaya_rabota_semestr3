@@ -13,6 +13,8 @@
 #include <stdexcept>
 #include <utility>
 
+using namespace std;
+
 namespace {
 const QByteArray Magic("TZAUTH02", 8);
 constexpr quint32 Iterations = 310000;
@@ -49,7 +51,7 @@ QByteArray deriveHash(const QString &password,
     }
 
     if (ok != 1)
-        throw std::runtime_error("Не удалось проверить пароль.");
+        throw runtime_error("Не удалось проверить пароль.");
 
     return hash;
 }
@@ -57,22 +59,22 @@ QByteArray deriveHash(const QString &password,
 void validateLogin(const QString &login)
 {
     if (login.trimmed().isEmpty())
-        throw std::runtime_error("Введите логин.");
+        throw runtime_error("Введите логин.");
 
     if (login.size() > MaxLoginLength)
-        throw std::runtime_error("Логин слишком длинный.");
+        throw runtime_error("Логин слишком длинный.");
 }
 
 void validatePasswordMaximum(const QString &password)
 {
     if (password.size() > Auth::MaxPasswordLength)
-        throw std::runtime_error("Пароль слишком длинный.");
+        throw runtime_error("Пароль слишком длинный.");
 }
 
 void validateNewPassword(const QString &password)
 {
     if (password.size() < Auth::MinPasswordLength) {
-        throw std::runtime_error(
+        throw runtime_error(
             "Пароль должен содержать не менее 8 символов.");
     }
 
@@ -81,7 +83,7 @@ void validateNewPassword(const QString &password)
 }
 
 Auth::Auth(QString filePath)
-    : m_filePath(std::move(filePath))
+    : m_filePath(move(filePath))
 {
 }
 
@@ -92,7 +94,7 @@ QVector<Auth::AccountData> Auth::loadAccounts() const
 
     QFile file(m_filePath);
     if (!file.open(QIODevice::ReadOnly))
-        throw std::runtime_error("Не удалось открыть файл учётных записей.");
+        throw runtime_error("Не удалось открыть файл учётных записей.");
 
     QDataStream in(&file);
     in.setByteOrder(QDataStream::LittleEndian);
@@ -100,14 +102,14 @@ QVector<Auth::AccountData> Auth::loadAccounts() const
     char magic[8]{};
     if (in.readRawData(magic, sizeof(magic)) != sizeof(magic) ||
         QByteArray(magic, sizeof(magic)) != Magic) {
-        throw std::runtime_error(
+        throw runtime_error(
             "Файл учётных записей имеет неверный формат.");
     }
 
     quint32 count = 0;
     in >> count;
     if (in.status() != QDataStream::Ok || count > MaxAccounts)
-        throw std::runtime_error("Файл учётных записей повреждён.");
+        throw runtime_error("Файл учётных записей повреждён.");
 
     QVector<AccountData> accounts;
     accounts.reserve(static_cast<qsizetype>(count));
@@ -127,14 +129,14 @@ QVector<Auth::AccountData> Auth::loadAccounts() const
             account.iterations > 2000000 ||
             account.salt.size() != SaltSize ||
             account.hash.size() != HashSize) {
-            throw std::runtime_error("Файл учётных записей повреждён.");
+            throw runtime_error("Файл учётных записей повреждён.");
         }
 
         accounts.append(account);
     }
 
     if (!in.atEnd())
-        throw std::runtime_error("Файл учётных записей повреждён.");
+        throw runtime_error("Файл учётных записей повреждён.");
 
     return accounts;
 }
@@ -142,19 +144,19 @@ QVector<Auth::AccountData> Auth::loadAccounts() const
 void Auth::saveAccounts(const QVector<AccountData> &accounts) const
 {
     if (accounts.size() > static_cast<qsizetype>(MaxAccounts)) {
-        throw std::runtime_error(
+        throw runtime_error(
             "Достигнут предел количества учётных записей.");
     }
 
     QSaveFile file(m_filePath);
     if (!file.open(QIODevice::WriteOnly))
-        throw std::runtime_error("Не удалось сохранить учётные записи.");
+        throw runtime_error("Не удалось сохранить учётные записи.");
 
     QDataStream out(&file);
     out.setByteOrder(QDataStream::LittleEndian);
 
     if (out.writeRawData(Magic.constData(), Magic.size()) != Magic.size())
-        throw std::runtime_error("Не удалось сохранить учётные записи.");
+        throw runtime_error("Не удалось сохранить учётные записи.");
 
     out << static_cast<quint32>(accounts.size());
 
@@ -167,7 +169,7 @@ void Auth::saveAccounts(const QVector<AccountData> &accounts) const
     }
 
     if (out.status() != QDataStream::Ok || !file.commit())
-        throw std::runtime_error("Не удалось сохранить учётные записи.");
+        throw runtime_error("Не удалось сохранить учётные записи.");
 }
 
 bool Auth::accountExists(const QString &login) const
@@ -196,13 +198,13 @@ AccountInfo Auth::createAccount(const QString &login,
 
     for (const AccountData &account : accounts) {
         if (normalizedLogin(account.login) == normalized) {
-            throw std::runtime_error(
+            throw runtime_error(
                 "Учётная запись с таким логином уже существует.");
         }
     }
 
     if (accounts.size() >= static_cast<qsizetype>(MaxAccounts)) {
-        throw std::runtime_error(
+        throw runtime_error(
             "Достигнут предел количества учётных записей.");
     }
 
@@ -215,7 +217,7 @@ AccountInfo Auth::createAccount(const QString &login,
     if (RAND_bytes(
             reinterpret_cast<unsigned char *>(account.salt.data()),
             account.salt.size()) != 1) {
-        throw std::runtime_error(
+        throw runtime_error(
             "Не удалось создать данные защиты учётной записи.");
     }
 
@@ -226,7 +228,7 @@ AccountInfo Auth::createAccount(const QString &login,
     return {account.key, account.login};
 }
 
-std::optional<AccountInfo> Auth::authenticate(
+optional<AccountInfo> Auth::authenticate(
     const QString &login,
     const QString &password) const
 {
@@ -254,24 +256,24 @@ std::optional<AccountInfo> Auth::authenticate(
         if (matches)
             return AccountInfo{account.key, account.login};
 
-        return std::nullopt;
+        return nullopt;
     }
 
-    return std::nullopt;
+    return nullopt;
 }
 
 void Auth::removeAccount(const QString &accountKey)
 {
     QVector<AccountData> accounts = loadAccounts();
 
-    const auto found = std::find_if(
+    const auto found = find_if(
         accounts.begin(), accounts.end(),
         [&accountKey](const AccountData &account) {
             return account.key == accountKey;
         });
 
     if (found == accounts.end())
-        throw std::runtime_error("Учётная запись не найдена.");
+        throw runtime_error("Учётная запись не найдена.");
 
     accounts.erase(found);
     saveAccounts(accounts);
